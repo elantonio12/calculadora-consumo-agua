@@ -167,9 +167,17 @@ CREATE TABLE riego (
 -- ===== Recomendaciones (RF-03, RF-08) =====
 CREATE TABLE recomendaciones (
   id_recomendacion SERIAL PRIMARY KEY,
-  actividad        TEXT NOT NULL,
+  actividad        TEXT NOT NULL CHECK (actividad IN ('ducha','lavado_ropa','lavado_trastes','sanitario','riego')),
   texto            TEXT NOT NULL,
-  condicion        TEXT
+  condicion        TEXT,                              -- cuándo aplica (lo interpreta la app)
+  ahorro_min       NUMERIC(8,2),                      -- NULL en ambos = sin cifra
+  ahorro_max       NUMERIC(8,2),                      -- "hasta X": solo ahorro_max
+  unidad           TEXT,                              -- p. ej. 'L/ducha', 'L/ciclo', 'L/descarga'
+  formula          TEXT,                              -- la app muestra la fórmula, no solo el resultado
+  tipo_dato        TEXT NOT NULL DEFAULT 'PENDIENTE' CHECK (tipo_dato IN ('CITADO','DERIVADO','SIN_CIFRA','PENDIENTE')),
+  fuente           TEXT,
+  nota             TEXT,
+  CHECK (ahorro_min IS NULL OR ahorro_max IS NULL OR (ahorro_min >= 0 AND ahorro_max >= ahorro_min))
 );
 CREATE TABLE estimacion_recomendacion (
   id_estimacion    INT NOT NULL REFERENCES estimaciones(id_estimacion) ON DELETE CASCADE,
