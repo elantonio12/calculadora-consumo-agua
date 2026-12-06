@@ -30,7 +30,7 @@ module.exports = function crearRutasCatalogos({ db }) {
         q(`SELECT esquema, nivel, litros_pp_dia_min, litros_pp_dia_max, fuente, anio, nota
              FROM referencias_consumo WHERE esquema IN ('PROPUESTA_PROYECTO','OMS_2003') ORDER BY id_referencia`),
         q(`SELECT id_recomendacion AS id, actividad, texto, condicion, ahorro_min, ahorro_max, unidad, formula,
-                  tipo_dato, fuente, nota
+                  tipo_dato, fuente, nota, aplica_ids, por_uso
              FROM recomendaciones ORDER BY id_recomendacion`),
       ]);
       res.set('Cache-Control', 'public, max-age=300');

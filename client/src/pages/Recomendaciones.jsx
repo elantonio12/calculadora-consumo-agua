@@ -1,35 +1,50 @@
 import { useState } from 'react';
 import Icon from '../components/Icon.jsx';
-import { NOMBRES, ahorroDucha, LITROS_GARRAFON, valorMedio } from '../lib/calculo.js';
+import { NOMBRES, ahorroDucha, LITROS_GARRAFON, valorMedio, recomendacionesPersonalizadas } from '../lib/calculo.js';
 import { fmt } from '../lib/formulario.js';
 
 const ICONO = { ducha: 'ducha', lavado_ropa: 'lavadora', lavado_trastes: 'trastes', sanitario: 'sanitario', riego: 'jardin' };
 
-function textoAhorro(r) {
+const f1 = (x) => Number(x).toLocaleString('es-MX', { maximumFractionDigits: 1 });
+const litros = (x) => Math.round(x).toLocaleString('es-MX');
+
+function porUsoTexto(r) {
   const a = r.ahorro_min == null ? null : Number(r.ahorro_min);
-  const b = r.ahorro_max == null ? null : Number(r.ahorro_max);
-  if (b == null) return null;
-  const f = (x) => Number(x).toLocaleString('es-MX', { maximumFractionDigits: 1 });
-  if (r.unidad?.startsWith('%')) return `Aprox. ${f(b)}${r.unidad.replace('%', '')}`;
-  const unidad = r.unidad || 'L';
-  if (a == null) return `Hasta ${f(b)} ${unidad}`;
-  return a === b ? `Ahorra ${f(b)} ${unidad}` : `Ahorra ${f(a)}-${f(b)} ${unidad}`;
+  const b = Number(r.ahorro_max);
+  if (r.unidad?.startsWith('%')) return `${f1(b)}${r.unidad.replace('%', '%')}`;
+  if (a == null) return `hasta ${f1(b)} ${r.unidad}`;
+  return a === b ? `${f1(b)} ${r.unidad}` : `${f1(a)}-${f1(b)} ${r.unidad}`;
 }
 
-function Tarjeta({ r }) {
-  const ahorro = textoAhorro(r);
+function Tarjeta({ r, destacada }) {
+  const rango = r.ahorroMesMin == null ? `Hasta ${litros(r.ahorroMesMax)} L`
+    : Math.round(r.ahorroMesMin) === Math.round(r.ahorroMesMax) ? `${litros(r.ahorroMesMax)} L`
+    : `${litros(r.ahorroMesMin)}-${litros(r.ahorroMesMax)} L`;
   return (
-    <article className="rec">
-      <span className="rec__icono"><Icon nombre={ICONO[r.actividad] || 'bombilla'} tam={16} /></span>
+    <article className={`rec ${destacada ? 'rec--destacada' : ''}`}>
+      <div className="rec__cabeza">
+        <span className="rec__icono"><Icon nombre={ICONO[r.actividad] || 'bombilla'} tam={16} /></span>
+        <span className="rec__actividad">{NOMBRES[r.actividad]}</span>
+      </div>
       <h3 className="rec__titulo">{r.texto}</h3>
-      {r.condicion && <p className="rec__texto">Aplica si: {r.condicion}.</p>}
-      <p className={`rec__ahorro ${ahorro ? '' : 'rec__ahorro--sin'}`}>
-        <Icon nombre="gota" tam={13} /> {ahorro || (r.tipo_dato === 'PENDIENTE' ? 'Sin cifra todavía' : 'Sin cifra en la fuente')}
-      </p>
-      {r.formula && <p className="rec__formula">Cálculo: {r.formula}</p>}
-      <p className="rec__fuente">
-        {r.tipo_dato === 'DERIVADO' ? 'Cifra derivada · ' : ''}{r.fuente}
-      </p>
+      <p className="rec__ahorro-mes"><strong>{rango}</strong> al mes</p>
+      <p className="rec__texto">Con tus respuestas: {r.base}.</p>
+      <p className="rec__formula">Por uso: {porUsoTexto(r)} · Cálculo: {r.calculo}{r.tope ? ' (limitado a lo que hoy gastas)' : ''}</p>
+      <p className="rec__fuente">{r.tipo_dato === 'DERIVADO' ? 'Cifra derivada · ' : ''}{r.fuente}</p>
+    </article>
+  );
+}
+
+function TarjetaSinCifra({ r }) {
+  return (
+    <article className="rec rec--simple">
+      <div className="rec__cabeza">
+        <span className="rec__icono"><Icon nombre={ICONO[r.actividad] || 'bombilla'} tam={16} /></span>
+        <span className="rec__actividad">{NOMBRES[r.actividad]}</span>
+      </div>
+      <h3 className="rec__titulo">{r.texto}</h3>
+      <p className="rec__ahorro rec__ahorro--sin"><Icon nombre="gota" tam={13} /> {r.tipo_dato === 'PENDIENTE' ? 'Ahorro aún sin cifra' : 'La fuente no da cifra'}</p>
+      <p className="rec__fuente">{r.fuente}</p>
     </article>
   );
 }
@@ -51,8 +66,7 @@ export default function Recomendaciones({ cat, resultado, form }) {
   }
 
   const mayor = resultado.actividad_mayor;
-  const delMayor = cat.recomendaciones.filter((r) => r.actividad === mayor);
-  const otras = cat.recomendaciones.filter((r) => r.actividad !== mayor);
+  const { conCifra, sinCifra } = recomendacionesPersonalizadas(form, cat, resultado);
 
   const durActual = Number(form.ducha.duracion) || 0;
   const maxSlider = Math.max(20, Math.ceil(durActual));
@@ -80,7 +94,12 @@ export default function Recomendaciones({ cat, resultado, form }) {
         </div>
       )}
 
-      <div className="recs">{delMayor.map((r) => <Tarjeta key={r.id} r={r} />)}</div>
+      <h2 className="subtitulo">Lo que más te ahorraría</h2>
+      {conCifra.length ? (
+        <div className="recs">{conCifra.map((r, i) => <Tarjeta key={r.id} r={r} destacada={i === 0} />)}</div>
+      ) : (
+        <p className="nota-pie nota-pie--izq">Con lo que elegiste no encontramos cambios con ahorro medido: ya usas opciones eficientes.</p>
+      )}
 
       <div className="simulador">
         <div className="simulador__izq">
@@ -104,13 +123,13 @@ export default function Recomendaciones({ cat, resultado, form }) {
         </div>
       </div>
 
-      {otras.length > 0 && (
+      {sinCifra.length > 0 && (
         <>
-          <h2 className="subtitulo">Más ideas para otras actividades</h2>
-          <div className="recs">{otras.map((r) => <Tarjeta key={r.id} r={r} />)}</div>
+          <h2 className="subtitulo">Otros hábitos que ayudan</h2>
+          <div className="recs">{sinCifra.map((r) => <TarjetaSinCifra key={r.id} r={r} />)}</div>
         </>
       )}
-      <p className="nota-pie">Los ahorros "derivados" son aritmética entre valores citados en la investigación; se muestra el cálculo y la fuente de cada uno.</p>
+      <p className="nota-pie">Solo se muestran recomendaciones que aplican a lo que elegiste. El ahorro por uso viene de la investigación (las cifras "derivadas" son aritmética entre valores citados) y se multiplica por tus respuestas; 1 mes = 30 días. Varias opciones de la misma actividad son alternativas: no se suman.</p>
     </section>
   );
 }

@@ -69,3 +69,57 @@ test('ahorro mensual de acortar la ducha', () => {
   assert.equal(ahorroDucha(form(), cat, 6), 1680);
   assert.equal(ahorroDucha(form(), cat, 15), 0); // no puede ser negativo
 });
+
+import { recomendacionesPersonalizadas } from './calculo.js';
+
+const catRec = {
+  ...cat,
+  regaderas: [{ id: 1, litros_min: 4, litros_max: 10 }, { id: 4, litros_min: 26, litros_max: 30 }],
+  recomendaciones: [
+    { id: 1, actividad: 'ducha', texto: 'Acorta 5 min (NOM)', ahorro_min: 50, ahorro_max: 50, por_uso: 'DUCHA', aplica_ids: [1] },
+    { id: 2, actividad: 'ducha', texto: 'Acorta 5 min (convencional)', ahorro_min: 130, ahorro_max: 150, por_uso: 'DUCHA', aplica_ids: [4] },
+    { id: 3, actividad: 'ducha', texto: 'Cierra la llave', ahorro_min: null, ahorro_max: null, por_uso: null, aplica_ids: null },
+    { id: 4, actividad: 'lavado_ropa', texto: 'Carga frontal', ahorro_min: 46, ahorro_max: 72, por_uso: 'CICLO', aplica_ids: [1] },
+    { id: 5, actividad: 'sanitario', texto: 'Doble descarga', ahorro_min: 1.8, ahorro_max: 1.8, por_uso: 'DESCARGA', aplica_ids: [9] },
+    { id: 6, actividad: 'lavado_trastes', texto: 'Enjabona', ahorro_min: null, ahorro_max: 25, por_uso: 'LAVADO', aplica_ids: null },
+    { id: 7, actividad: 'riego', texto: 'Cubeta', ahorro_min: null, ahorro_max: null, por_uso: null, aplica_ids: [1] },
+  ],
+};
+
+test('solo muestra las que aplican a lo que elegiste', () => {
+  const f = form();
+  const { conCifra, sinCifra } = recomendacionesPersonalizadas(f, catRec, calcular(f, catRec));
+  const ids = conCifra.map((r) => r.id);
+  assert.ok(ids.includes(1));          // regadera NOM elegida
+  assert.ok(!ids.includes(2));         // es para regadera convencional
+  assert.ok(!ids.includes(5));         // tu inodoro no es de doble descarga
+  assert.deepEqual(sinCifra.map((r) => r.id).sort(), [3, 7]);
+});
+
+test('multiplica el ahorro por tus respuestas y ordena de mayor a menor', () => {
+  const f = form(); // 2 personas, 7 duchas/sem, 7 cargas/sem, 1 lavado/día
+  const { conCifra } = recomendacionesPersonalizadas(f, catRec, calcular(f, catRec));
+  const ducha = conCifra.find((r) => r.id === 1);
+  assert.equal(ducha.ahorroMesMax, 50 * 60);          // 2 x 7 x 30 / 7 = 60 duchas al mes
+  const lav = conCifra.find((r) => r.id === 4);
+  assert.equal(lav.ahorroMesMin, 46 * 30);            // 7 cargas/sem -> 30 al mes
+  assert.equal(lav.ahorroMesMax, 72 * 30);
+  const enj = conCifra.find((r) => r.id === 6);
+  assert.equal(enj.ahorroMesMin, null);               // "hasta 25 L": solo máximo
+  assert.equal(enj.ahorroMesMax, 25 * 30);
+  for (let i = 1; i < conCifra.length; i++) assert.ok(conCifra[i - 1].ahorroMesMax >= conCifra[i].ahorroMesMax);
+});
+
+test('no recomienda acortar si tu ducha ya es más corta que el ahorro', () => {
+  const f = form();
+  f.ducha.duracion = '3'; // 3 min x 7 L/min = 21 L por ducha < 50 L de ahorro
+  const { conCifra } = recomendacionesPersonalizadas(f, catRec, calcular(f, catRec));
+  assert.ok(!conCifra.some((r) => r.id === 1));
+});
+
+test('no recomienda nada de una actividad que no haces', () => {
+  const f = form();
+  f.ropa.cargas = '0';
+  const { conCifra } = recomendacionesPersonalizadas(f, catRec, calcular(f, catRec));
+  assert.ok(!conCifra.some((r) => r.actividad === 'lavado_ropa'));
+});

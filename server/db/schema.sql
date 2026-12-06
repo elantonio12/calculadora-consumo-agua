@@ -177,6 +177,8 @@ CREATE TABLE recomendaciones (
   tipo_dato        TEXT NOT NULL DEFAULT 'PENDIENTE' CHECK (tipo_dato IN ('CITADO','DERIVADO','SIN_CIFRA','PENDIENTE')),
   fuente           TEXT,
   nota             TEXT,
+  aplica_ids       INT[],                             -- opciones del catálogo de su actividad; NULL = todas
+  por_uso          TEXT CHECK (por_uso IN ('DUCHA','MINUTO_DUCHA','CICLO','DESCARGA','LAVADO','PCT_ACTIVIDAD')),
   CHECK (ahorro_min IS NULL OR ahorro_max IS NULL OR (ahorro_min >= 0 AND ahorro_max >= ahorro_min))
 );
 CREATE TABLE estimacion_recomendacion (

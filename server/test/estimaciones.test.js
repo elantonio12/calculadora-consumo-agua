@@ -11,7 +11,7 @@ const cookieDe = (res) => res.headers['set-cookie'].find((c) => c.startsWith('si
 
 beforeAll(async () => {
   pg = new PGlite();
-  for (const f of ['schema.sql', 'seed_catalogos.sql', 'seed_recomendaciones.sql']) await pg.exec(leer(f));
+  for (const f of ['schema.sql', 'seed_catalogos.sql', 'seed_recomendaciones.sql', 'migracion_recomendaciones_v2.sql']) await pg.exec(leer(f));
   app = crearApp({ db, isProd: false, sessionSecret: 'secreto-de-prueba' });
   cat = (await request(app).get('/api/catalogos')).body;
   cookie = cookieDe(await request(app).post('/api/auth/registro').send({ nombre: 'A', correo: 'a@x.com', contrasena: 'clave-segura-1' }));
@@ -42,6 +42,10 @@ describe('GET /api/catalogos', () => {
     expect(cat.riego.every((o) => o.unidad === 'L/min' || o.pide_volumen)).toBe(true);
     expect(cat.referencias.some((r) => r.esquema === 'PROPUESTA_PROYECTO')).toBe(true);
     expect(cat.recomendaciones.length).toBe(19);
+    // cada recomendación con cifra sabe a qué se refiere y a quién aplica
+    expect(cat.recomendaciones.filter((r) => r.ahorro_max != null).every((r) => r.por_uso)).toBe(true);
+    const acortar = cat.recomendaciones.filter((r) => r.texto === 'Acorta tu ducha 5 minutos.');
+    expect(acortar.every((r) => Array.isArray(r.aplica_ids) && r.aplica_ids.length === 1)).toBe(true);
   });
 });
 
