@@ -40,6 +40,8 @@ export default function App() {
   const [historial, setHistorial] = useState([]);
   const [cargandoH, setCargandoH] = useState(false);
   const [errorH, setErrorH] = useState('');
+  const [ultima, setUltima] = useState(null);        // { fecha, form } de la última estimación guardada
+  const [avisoUltima, setAvisoUltima] = useState('mostrar'); // 'mostrar' | 'usada' | 'oculta'
 
   useEffect(() => {
     const alCambiar = () => { setRuta(rutaActual()); window.scrollTo(0, 0); };
@@ -74,6 +76,36 @@ export default function App() {
       .finally(() => setCargandoH(false));
   }, [ruta, usuario]);
 
+  // Carga la última estimación guardada para ofrecer "usar mi última configuración".
+  useEffect(() => {
+    if (!usuario || !cat) { setUltima(null); return; }
+    let vigente = true;
+    api.historial()
+      .then(async (r) => {
+        const u = r.estimaciones[0];
+        if (!u) return null;
+        const d = await api.detalle(u.id_estimacion);
+        return { fecha: d.fecha, form: conDefaults(deApi(d), cat) };
+      })
+      .then((x) => { if (vigente) setUltima(x); })
+      .catch(() => { if (vigente) setUltima(null); });
+    return () => { vigente = false; };
+  }, [usuario, cat]);
+
+  function onUsarUltima(calcularYa) {
+    if (!ultima) return;
+    setForm(ultima.form);
+    setErrores({});
+    setAvisoUltima('usada');
+    if (calcularYa) {
+      setResultado(calcular(ultima.form, cat));
+      setEstadoGuardado(SIN_GUARDAR);
+      ir('resultados');
+    } else {
+      setPaso(0);
+    }
+  }
+
   const abrirLogin = () => { setTabAuth('login'); ir('inicio'); };
 
   function onAuth(u) {
@@ -82,7 +114,7 @@ export default function App() {
   }
   async function onSalir() {
     try { await api.logout(); } catch { /* si falla, igual se limpia la vista */ }
-    setUsuario(null); setHistorial([]); setEstadoGuardado(SIN_GUARDAR);
+    setUsuario(null); setHistorial([]); setUltima(null); setEstadoGuardado(SIN_GUARDAR);
     ir('inicio');
   }
 
@@ -94,7 +126,7 @@ export default function App() {
   function onRecalcular() { setPaso(0); setErrores({}); ir('calculadora'); }
   function onNueva() {
     setForm(conDefaults(formInicial(), cat));
-    setPaso(0); setErrores({}); setResultado(null); setEstadoGuardado(SIN_GUARDAR);
+    setPaso(0); setErrores({}); setResultado(null); setEstadoGuardado(SIN_GUARDAR); setAvisoUltima('mostrar');
     ir('calculadora');
   }
 
@@ -103,6 +135,7 @@ export default function App() {
     setEstadoGuardado({ guardando: true, guardada: false, error: '' });
     try {
       await api.guardar(aApi(form, resultado));
+      setUltima({ fecha: new Date().toISOString(), form });
       setEstadoGuardado({ guardando: false, guardada: true, error: '' });
     } catch (e) {
       if (e.status === 401) setUsuario(null);
@@ -143,14 +176,15 @@ export default function App() {
     contenido = <section className="pagina"><div className="tarjeta vacio"><p>Cargando…</p></div></section>;
   } else if (ruta === 'calculadora') {
     contenido = <Calculadora cat={cat} form={form} setForm={setForm} paso={Math.min(paso, PASOS.length - 1)} setPaso={setPaso}
-      errores={errores} setErrores={setErrores} onCalcular={onCalcular} />;
+      errores={errores} setErrores={setErrores} onCalcular={onCalcular}
+      ultima={usuario ? ultima : null} avisoUltima={avisoUltima} onUsarUltima={onUsarUltima} onOcultarUltima={() => setAvisoUltima('oculta')} />;
   } else if (ruta === 'resultados') {
     contenido = <Resultados cat={cat} resultado={resultado} usuario={usuario} estadoGuardado={estadoGuardado}
       onGuardar={onGuardar} onRecalcular={onRecalcular} />;
   } else if (ruta === 'recomendaciones') {
     contenido = <Recomendaciones cat={cat} resultado={resultado} form={form} />;
   } else {
-    contenido = <Historial usuario={usuario} historial={historial} cargando={cargandoH} error={errorH}
+    contenido = <Historial cat={cat} usuario={usuario} historial={historial} cargando={cargandoH} error={errorH}
       onVer={(id) => abrirEstimacion(id, 'resultados')} onEditar={(id) => abrirEstimacion(id, 'calculadora')}
       onNueva={onNueva} onLogin={abrirLogin} />;
   }

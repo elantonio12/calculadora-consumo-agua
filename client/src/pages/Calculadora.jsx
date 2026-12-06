@@ -1,5 +1,5 @@
 import Icon from '../components/Icon.jsx';
-import { PASOS, validarPaso } from '../lib/formulario.js';
+import { PASOS, validarPaso, fmtFecha } from '../lib/formulario.js';
 
 // Campo numérico con unidad dentro de la caja, como en el mockup.
 function Numero({ id, etiqueta, valor, onChange, unidad, ayuda, error, min = 0, step = 'any' }) {
@@ -41,7 +41,7 @@ function Seleccion({ id, etiqueta, valor, onChange, opciones, unidad, error }) {
   );
 }
 
-export default function Calculadora({ cat, form, setForm, paso, setPaso, errores, setErrores, onCalcular }) {
+export default function Calculadora({ cat, form, setForm, paso, setPaso, errores, setErrores, onCalcular, ultima, avisoUltima, onUsarUltima, onOcultarUltima }) {
   const actual = PASOS[paso];
   const set = (grupo, campo) => (v) => setForm((f) => (grupo ? { ...f, [grupo]: { ...f[grupo], [campo]: v } } : { ...f, [campo]: v }));
   const e = errores;
@@ -78,6 +78,26 @@ export default function Calculadora({ cat, form, setForm, paso, setPaso, errores
         <h1 className="pagina__titulo">Conozcamos tus hábitos</h1>
         <p className="pagina__sub">Responde con base en una semana habitual en tu hogar.</p>
       </div>
+
+      {ultima && avisoUltima === 'mostrar' && (
+        <div className="ultima" role="region" aria-label="Usar tu última configuración">
+          <span className="ultima__icono"><Icon nombre="refrescar" tam={18} /></span>
+          <div className="ultima__texto">
+            <strong>¿Tu rutina no ha cambiado mucho?</strong>
+            <p>Usa las respuestas de tu última estimación ({fmtFecha(ultima.fecha)}) y solo ajusta lo que sea distinto.</p>
+          </div>
+          <div className="ultima__acciones">
+            <button type="button" className="btn btn--primario btn--chico" onClick={() => onUsarUltima(false)}>Usar y revisar</button>
+            <button type="button" className="btn btn--contorno btn--chico" onClick={() => onUsarUltima(true)}>Calcular igual que la última</button>
+            <button type="button" className="enlace-btn" onClick={onOcultarUltima}>Empezar de cero</button>
+          </div>
+        </div>
+      )}
+      {ultima && avisoUltima === 'usada' && (
+        <p className="aviso aviso--ok" role="status">
+          <Icon nombre="check" tam={14} /> Cargamos tus respuestas del {fmtFecha(ultima.fecha)}. Revisa cada paso y cambia lo que sea distinto.
+        </p>
+      )}
 
       <ol className="pasos" aria-label="Progreso del cuestionario">
         {PASOS.map((p, i) => {
