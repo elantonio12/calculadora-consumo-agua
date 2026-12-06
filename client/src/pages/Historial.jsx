@@ -1,3 +1,4 @@
+import Evolucion from '../components/Evolucion.jsx';
 import Icon from '../components/Icon.jsx';
 import { NOMBRES } from '../lib/calculo.js';
 import { NIVELES, fmt, fmtFecha } from '../lib/formulario.js';
@@ -33,16 +34,19 @@ export default function Historial({ usuario, historial, cargando, error, onVer, 
           <button type="button" className="btn btn--primario btn--chico" onClick={onNueva}>Hacer mi primera estimación <Icon nombre="flecha" tam={14} /></button>
         </div>
       ) : (
+        <>
+        <Evolucion historial={historial} />
         <div className="tarjeta tarjeta--tabla">
           <table className="tabla">
             <thead>
-              <tr><th>Fecha</th><th>Consumo (L/día)</th><th>Mayor gasto</th><th>Nivel</th><th><span className="solo-lectores">Acciones</span></th></tr>
+              <tr><th>Fecha</th><th>Consumo (L/día)</th><th>Por persona (L/día)</th><th>Mayor gasto</th><th>Nivel</th><th><span className="solo-lectores">Acciones</span></th></tr>
             </thead>
             <tbody>
               {historial.map((h) => (
                 <tr key={h.id_estimacion}>
                   <td data-etiqueta="Fecha">{fmtFecha(h.fecha)}</td>
                   <td data-etiqueta="Consumo (L/día)"><strong>{fmt(h.litros_dia)}</strong> L</td>
+                  <td data-etiqueta="Por persona (L/día)">{fmt(h.litros_dia / h.num_personas, 2)} L</td>
                   <td data-etiqueta="Mayor gasto">{NOMBRES[h.actividad_mayor] || '—'}</td>
                   <td data-etiqueta="Nivel">{h.nivel ? <span className={`pildora pildora--${h.nivel.toLowerCase()}`}>{NIVELES[h.nivel]}</span> : '—'}</td>
                   <td className="tabla__celda">
@@ -56,6 +60,7 @@ export default function Historial({ usuario, historial, cargando, error, onVer, 
             </tbody>
           </table>
         </div>
+        </>
       )}
     </section>
   );

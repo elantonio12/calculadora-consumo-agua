@@ -1,3 +1,4 @@
+import { CRITERIOS } from '../lib/calculo.js';
 import Icon from '../components/Icon.jsx';
 import { PASOS, validarPaso } from '../lib/formulario.js';
 
@@ -18,6 +19,7 @@ function Numero({ id, etiqueta, valor, onChange, unidad, ayuda, error, min = 0, 
 }
 
 const rangoTexto = (o, unidad) => {
+  if (o.doble_descarga) return `${o.litros_reducida} L reducida · ${o.litros_completa} L completa`;
   const a = Number(o.litros_min), b = Number(o.litros_max);
   const fmt = (x) => x.toLocaleString('es-MX', { maximumFractionDigits: 2 });
   return a === b ? `${fmt(a)} ${unidad}` : `${fmt(a)}-${fmt(b)} ${unidad}`;
@@ -33,6 +35,7 @@ function Seleccion({ id, etiqueta, valor, onChange, opciones, unidad, error }) {
       <label className="campo__etiqueta campo__etiqueta--normal" htmlFor={id}>{etiqueta}</label>
       <div className={`entrada entrada--select ${error ? 'entrada--error' : ''}`}>
         <select id={id} value={valor} onChange={(e) => onChange(e.target.value)} aria-describedby={`${id}-nota`}>
+          {!op && <option value={valor}>Selecciona una opción disponible</option>}
           {opciones.map((o) => <option key={o.id} value={o.id}>{o.nombre}</option>)}
         </select>
       </div>
@@ -41,7 +44,7 @@ function Seleccion({ id, etiqueta, valor, onChange, opciones, unidad, error }) {
   );
 }
 
-export default function Calculadora({ cat, form, setForm, paso, setPaso, errores, setErrores, onCalcular }) {
+export default function Calculadora({ cat, form, setForm, paso, setPaso, errores, setErrores, onCalcular, calculando, editando }) {
   const actual = PASOS[paso];
   const set = (grupo, campo) => (v) => setForm((f) => (grupo ? { ...f, [grupo]: { ...f[grupo], [campo]: v } } : { ...f, [campo]: v }));
   const e = errores;
@@ -62,13 +65,14 @@ export default function Calculadora({ cat, form, setForm, paso, setPaso, errores
       if (actual.clave === 'ducha') { g.personas = ''; g.ducha = { ...f.ducha, frecuencia: '', duracion: '' }; }
       if (actual.clave === 'lavado_ropa') g.ropa = { ...f.ropa, cargas: '' };
       if (actual.clave === 'lavado_trastes') g.trastes = { ...f.trastes, veces: '', volumen: '' };
-      if (actual.clave === 'sanitario') g.sanitario = { ...f.sanitario, descargas: '' };
+      if (actual.clave === 'sanitario') g.sanitario = { ...f.sanitario, descargas: '', reducidas: '', completas: '' };
       if (actual.clave === 'riego') g.riego = { ...f.riego, veces: '', duracion: '', volumen: '' };
       return g;
     });
   }
 
   const opTrastes = cat.trastes.find((o) => String(o.id) === String(form.trastes.metodo));
+  const opSanitario = cat.sanitarios.find((o) => String(o.id) === String(form.sanitario.tipo));
   const opRiego = cat.riego.find((o) => String(o.id) === String(form.riego.metodo));
 
   return (
@@ -76,7 +80,7 @@ export default function Calculadora({ cat, form, setForm, paso, setPaso, errores
       <div className="encabezado encabezado--centro">
         <span className="insignia insignia--clara">CALCULADORA DOMÉSTICA</span>
         <h1 className="pagina__titulo">Conozcamos tus hábitos</h1>
-        <p className="pagina__sub">Responde con base en una semana habitual en tu hogar.</p>
+        <p className="pagina__sub">{editando ? 'Edita las respuestas de tu estimación guardada.' : 'Responde con base en una semana habitual en tu hogar.'}</p>
       </div>
 
       <ol className="pasos" aria-label="Progreso del cuestionario">
@@ -129,8 +133,15 @@ export default function Calculadora({ cat, form, setForm, paso, setPaso, errores
           )}
           {actual.clave === 'sanitario' && (
             <>
-              <Numero id="s-desc" etiqueta="Descargas por persona al día" valor={form.sanitario.descargas} onChange={set('sanitario', 'descargas')} unidad="descargas" error={e['sanitario.descargas']} />
               <Seleccion id="s-tipo" etiqueta="Tipo de inodoro" valor={form.sanitario.tipo} onChange={set('sanitario', 'tipo')} opciones={cat.sanitarios} unidad="L/descarga" error={e['sanitario.tipo']} />
+              {opSanitario?.doble_descarga ? (
+                <>
+                  <Numero id="s-red" etiqueta="Descargas reducidas por persona al día" valor={form.sanitario.reducidas ?? ''} onChange={set('sanitario', 'reducidas')} unidad="descargas" error={e['sanitario.reducidas']} />
+                  <Numero id="s-com" etiqueta="Descargas completas por persona al día" valor={form.sanitario.completas ?? ''} onChange={set('sanitario', 'completas')} unidad="descargas" error={e['sanitario.completas']} />
+                </>
+              ) : (
+                <Numero id="s-desc" etiqueta="Descargas por persona al día" valor={form.sanitario.descargas} onChange={set('sanitario', 'descargas')} unidad="descargas" error={e['sanitario.descargas']} />
+              )}
             </>
           )}
           {actual.clave === 'riego' && (
@@ -142,10 +153,19 @@ export default function Calculadora({ cat, form, setForm, paso, setPaso, errores
                 <Numero id="r-dur" etiqueta="Duración promedio de riego" valor={form.riego.duracion} onChange={set('riego', 'duracion')} unidad="minutos" error={e['riego.duracion']} />
               )}
               <Seleccion id="r-metodo" etiqueta="Método de riego" valor={form.riego.metodo} onChange={set('riego', 'metodo')} opciones={cat.riego} unidad="L/min" error={e['riego.metodo']} />
+              <div className="campo">
+                <label className="campo__etiqueta campo__etiqueta--normal" htmlFor="criterio">Criterio de estimación</label>
+                <div className="entrada entrada--select">
+                  <select id="criterio" value={form.criterio ?? 'medio'} onChange={(ev) => set(null, 'criterio')(ev.target.value)}>
+                    {Object.entries(CRITERIOS).map(([id, texto]) => <option key={id} value={id}>{texto}</option>)}
+                  </select>
+                </div>
+              </div>
             </>
           )}
         </div>
 
+        {e.calculo && <p className="aviso aviso--error" role="alert">{e.calculo}</p>}
         <div className="tarjeta-paso__pie">
           <button type="button" className="btn btn--suave btn--chico" onClick={limpiar}><Icon nombre="refrescar" tam={14} /> Limpiar</button>
           <div className="tarjeta-paso__nav">
@@ -154,8 +174,8 @@ export default function Calculadora({ cat, form, setForm, paso, setPaso, errores
                 <Icon nombre="atras" tam={14} /> Anterior
               </button>
             )}
-            <button type="submit" className="btn btn--primario btn--chico">
-              {paso === PASOS.length - 1 ? <>Calcular consumo <Icon nombre="check" tam={14} /></> : <>Continuar <Icon nombre="flecha" tam={14} /></>}
+            <button type="submit" className="btn btn--primario btn--chico" disabled={calculando}>
+              {calculando ? 'Calculando…' : paso === PASOS.length - 1 ? <>Calcular consumo <Icon nombre="check" tam={14} /></> : <>Continuar <Icon nombre="flecha" tam={14} /></>}
             </button>
           </div>
         </div>

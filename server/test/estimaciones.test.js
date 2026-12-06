@@ -5,13 +5,13 @@ const { PGlite } = require('@electric-sql/pglite');
 const crearApp = require('../app');
 
 let pg, app, cat, cookie, cookie2;
-const db = { query: (t, p) => pg.query(t, p) };
+const db = { query: (t, p) => pg.query(t, p), transaction: (fn) => pg.transaction(fn) };
 const leer = (f) => fs.readFileSync(path.join(__dirname, '..', 'db', f), 'utf8');
 const cookieDe = (res) => res.headers['set-cookie'].find((c) => c.startsWith('sid='));
 
 beforeAll(async () => {
   pg = new PGlite();
-  for (const f of ['schema.sql', 'seed_catalogos.sql', 'seed_recomendaciones.sql', 'migracion_recomendaciones_v2.sql']) await pg.exec(leer(f));
+  for (const f of ['schema.sql', 'seed_catalogos.sql', 'seed_recomendaciones.sql', 'migracion_recomendaciones_v2.sql', 'migracion_motor_v3.sql']) await pg.exec(leer(f));
   app = crearApp({ db, isProd: false, sessionSecret: 'secreto-de-prueba' });
   cat = (await request(app).get('/api/catalogos')).body;
   cookie = cookieDe(await request(app).post('/api/auth/registro').send({ nombre: 'A', correo: 'a@x.com', contrasena: 'clave-segura-1' }));
@@ -55,17 +55,20 @@ describe('/api/estimaciones', () => {
     expect((await request(app).post('/api/estimaciones').send(cuerpo())).status).toBe(401);
   });
   test('guarda, lista y devuelve el detalle con las respuestas', async () => {
+    const previo = await request(app).post('/api/calcular').send(cuerpo());
+    expect(previo.status).toBe(200);
+    expect(previo.body.litros_dia).not.toBe(483.4);
     const r = await request(app).post('/api/estimaciones').set('Cookie', cookie).send(cuerpo());
     expect(r.status).toBe(201);
     const lista = await request(app).get('/api/estimaciones').set('Cookie', cookie);
     expect(lista.body.estimaciones).toHaveLength(1);
-    expect(Number(lista.body.estimaciones[0].litros_dia)).toBeCloseTo(483.4);
+    expect(Number(lista.body.estimaciones[0].litros_dia)).toBeCloseTo(previo.body.litros_dia);
     const det = await request(app).get(`/api/estimaciones/${r.body.id_estimacion}`).set('Cookie', cookie);
     expect(det.status).toBe(200);
     expect(det.body.respuestas).toEqual(cuerpo().respuestas);
     const { rows } = await pg.query('SELECT litros_semana, litros_mes FROM estimaciones');
-    expect(Number(rows[0].litros_semana)).toBeCloseTo(483.4 * 7, 1);
-    expect(Number(rows[0].litros_mes)).toBeCloseTo(483.4 * 30, 1);
+    expect(Number(rows[0].litros_semana)).toBeCloseTo(previo.body.litros_dia * 7, 1);
+    expect(Number(rows[0].litros_mes)).toBeCloseTo(previo.body.litros_dia * 30, 1);
   });
   test('otro usuario no ve ni lee estimaciones ajenas', async () => {
     const lista = await request(app).get('/api/estimaciones').set('Cookie', cookie2);
@@ -77,12 +80,121 @@ describe('/api/estimaciones', () => {
     const antes = (await pg.query('SELECT count(*)::int n FROM estimaciones')).rows[0].n;
     const malos = [
       { ...cuerpo(), num_personas: 0 },
-      { ...cuerpo(), litros_dia: -5 },
-      { ...cuerpo(), nivel: 'MUY ALTO' },
+      { ...cuerpo(), criterio: 'MUY ALTO' },
       { ...cuerpo(), respuestas: { ...cuerpo().respuestas, ducha: { id_tipo_regadera: 1, frecuencia_semanal: 'x', duracion_min: 5 } } },
       { ...cuerpo(), respuestas: { ...cuerpo().respuestas, riego: { id_metodo_riego: 999999, frecuencia_semanal: 1, duracion_min: 1 } } },
     ];
     for (const m of malos) expect((await request(app).post('/api/estimaciones').set('Cookie', cookie).send(m)).status).toBe(400);
     expect((await pg.query('SELECT count(*)::int n FROM estimaciones')).rows[0].n).toBe(antes);
+  });
+});
+
+describe('motor definitivo', () => {
+  const crear = (datos) => request(app).post('/api/estimaciones').set('Cookie', cookie).send(datos);
+  const calcular = (datos) => request(app).post('/api/calcular').send(datos);
+  const detalle = (id, sesion = cookie) => request(app).get('/api/estimaciones/' + id).set('Cookie', sesion);
+  const editar = (id, datos, sesion = cookie) => request(app).put('/api/estimaciones/' + id).set('Cookie', sesion).send(datos);
+
+  test('publica rangos, aplica el criterio y distingue las dos descargas', async () => {
+    const datos = cuerpo();
+    datos.respuestas.sanitario = {
+      id_tipo_sanitario: cat.sanitarios.find((s) => s.doble_descarga).id,
+      descargas_reducidas_dia: 3, descargas_completas_dia: 2,
+    };
+    const r = await calcular({ ...datos, criterio: 'maximo' });
+    expect(r.status).toBe(200);
+    const sanitario = 3 * (3 * 4.2 + 2 * 6);
+    expect(r.body.periodos.dia.porActividad.sanitario).toEqual({ minimo: sanitario, medio: sanitario, maximo: sanitario });
+    expect(r.body.periodos.dia.porActividad.ducha.minimo).toBeLessThan(r.body.porActividad.ducha);
+    expect(r.body.periodos.semana.total.maximo).toBeCloseTo(r.body.litros_dia * 7);
+    expect(r.body.periodos.mes.total.maximo).toBeCloseTo(r.body.litros_dia * 30);
+    const guardada = await crear(datos);
+    expect(guardada.status).toBe(201);
+    const d = await detalle(guardada.body.id_estimacion);
+    expect(d.body.respuestas.sanitario).toMatchObject({ descargas_reducidas_dia: 3, descargas_completas_dia: 2 });
+    delete datos.respuestas.sanitario.descargas_completas_dia;
+    expect((await calcular(datos)).status).toBe(400);
+  });
+
+  test('ignora totales manipulados, conserva el identificador y protege la edición', async () => {
+    const datos = { ...cuerpo(), litros_dia: -70, actividad_mayor: 'falsa', nivel: 'falso' };
+    const creada = await crear(datos);
+    expect(creada.status).toBe(201);
+    expect(creada.body.resultado.litros_dia).toBeGreaterThan(0);
+    expect(creada.body.resultado.actividad_mayor).not.toBe('falsa');
+    expect(creada.body.resultado.nivel).not.toBe('falso');
+    const id = creada.body.id_estimacion;
+    const editada = { ...datos, criterio: 'minimo' };
+    expect((await editar(id, editada, cookie2)).status).toBe(404);
+    expect((await request(app).put('/api/estimaciones/' + id).send(editada)).status).toBe(401);
+    const r = await editar(id, editada);
+    expect(r.status).toBe(200);
+    expect(r.body.id_estimacion).toBe(id);
+    expect(r.body.fecha).toBe(creada.body.fecha);
+    expect(r.body.resultado).toEqual((await calcular(editada)).body);
+    expect((await detalle(id)).body.resultado).toEqual(r.body.resultado);
+  });
+
+  test('los reintentos concurrentes con la misma clave devuelven un solo registro', async () => {
+    const datos = { ...cuerpo(), clave_guardado: '8aa5f9aa-a1af-41f3-b22a-a77060a07ae1' };
+    const [a, b] = await Promise.all([crear(datos), crear(datos)]);
+    expect([a.status, b.status].sort()).toEqual([200, 201]);
+    expect(a.body.id_estimacion).toBe(b.body.id_estimacion);
+    const { rows } = await pg.query('SELECT count(*)::int AS n FROM estimaciones WHERE clave_guardado=$1', [datos.clave_guardado]);
+    expect(rows[0].n).toBe(1);
+  });
+
+  test('mantiene la copia histórica al cambiar el catálogo y conserva filas antiguas sin rangos', async () => {
+    const creada = await crear(cuerpo());
+    expect(creada.status).toBe(201);
+    const id = creada.body.id_estimacion;
+    const regadera = cat.regaderas[0];
+    await pg.query('UPDATE tipo_regadera SET litros_max=litros_max+2 WHERE id_tipo_regadera=$1', [regadera.id]);
+    try {
+      expect((await calcular(cuerpo())).body.litros_dia).not.toBe(creada.body.resultado.litros_dia);
+      expect((await detalle(id)).body.resultado).toEqual(creada.body.resultado);
+    } finally {
+      await pg.query('UPDATE tipo_regadera SET litros_max=$1 WHERE id_tipo_regadera=$2', [regadera.litros_max, regadera.id]);
+    }
+    await pg.query('UPDATE estimaciones SET criterio=NULL, resultado=NULL, litros_dia=100, litros_semana=701, litros_mes=3001 WHERE id_estimacion=$1', [id]);
+    expect((await detalle(id)).body).toMatchObject({ criterio: null, resultado: null, litros_dia: 100, litros_semana: 701, litros_mes: 3001 });
+  });
+
+  test('revierte el alta y la edición completas si falla la última respuesta', async () => {
+    const datos = cuerpo();
+    const creada = await crear(datos);
+    expect(creada.status).toBe(201);
+    const id = creada.body.id_estimacion;
+    const anterior = (await detalle(id)).body;
+    const contar = async () => (await pg.query(
+      'SELECT (SELECT count(*) FROM estimaciones) AS estimaciones, (SELECT count(*) FROM ducha) AS duchas'
+    )).rows[0];
+    const antes = await contar();
+    datos.respuestas.ducha.duracion_min = 11;
+    datos.respuestas.riego.duracion_min = 27;
+    await pg.exec('ALTER TABLE riego ADD CONSTRAINT fallo_prueba CHECK (duracion_min <> 27)');
+    const log = jest.spyOn(console, 'error').mockImplementation(() => {});
+    try {
+      expect((await crear(datos)).status).toBe(500);
+      expect((await editar(id, datos)).status).toBe(500);
+      expect(await contar()).toEqual(antes);
+      expect((await detalle(id)).body).toEqual(anterior);
+    } finally {
+      log.mockRestore();
+      await pg.exec('ALTER TABLE riego DROP CONSTRAINT fallo_prueba');
+    }
+  });
+
+  test('rechaza entradas incoherentes y métodos sin coeficiente', async () => {
+    const datos = cuerpo();
+    const malos = [
+      { ...datos, num_personas: '3' },
+      { ...datos, respuestas: { ...datos.respuestas, ducha: { ...datos.respuestas.ducha, duracion_min: 1.001 } } },
+      { ...datos, respuestas: { ...datos.respuestas, sanitario: { ...datos.respuestas.sanitario, descargas_reducidas_dia: 2 } } },
+      { ...datos, respuestas: { ...datos.respuestas, lavado_trastes: {
+        ...datos.respuestas.lavado_trastes, id_metodo_trastes: cat.trastes.find((t) => t.pide_volumen).id,
+      } } },
+    ];
+    for (const malo of malos) expect((await calcular(malo)).status).toBe(400);
   });
 });

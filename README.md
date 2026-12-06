@@ -15,14 +15,24 @@ Página web que estima el consumo doméstico de agua (litros por día, semana y 
 | Pruebas | Jest |
 | Despliegue | Render |
 
-## Estructura planeada
+## Estructura
 
 ```
 ├─ client/   React + Vite
 ├─ server/   Express + PostgreSQL
-├─ shared/   Coeficientes y reglas de cálculo
+├─ shared/   Motor de cálculo compartido
 └─ docs/     Planeación, reporte y diagramas
 ```
+
+## Migraciones y verificación local
+
+Para una base nueva, aplica en orden `schema.sql`, `seed_catalogos.sql`, `seed_recomendaciones.sql`, `migracion_recomendaciones_v2.sql` y `migracion_motor_v3.sql` desde `server/db`. Si la base ya tiene la migración de recomendaciones v2, aplica solo `migracion_motor_v3.sql`. Los resultados anteriores conservan sus totales. El desglose y los rangos se generan al guardar una nueva estimación o recalcular y guardar una anterior.
+
+`POST /api/calcular` recibe `num_personas`, `respuestas` y un criterio opcional (`minimo`, `medio` o `maximo`). El guardado y la edición usan el mismo cuerpo y calculan el resultado en el servidor. El cliente envía un UUID en `clave_guardado` al crear una estimación para que un reintento devuelva el mismo registro. Para editar usa `PUT /api/estimaciones/:id`.
+
+- `npm --prefix client test` ejecuta las pruebas unitarias.
+- `npm --prefix server test -- --runInBand` ejecuta la integración con PGlite.
+- `npm run build` instala las dependencias y compila el cliente.
 
 ## Metodología
 

@@ -1,16 +1,16 @@
 import { useState } from 'react';
 import Icon from '../components/Icon.jsx';
 import Dona, { COLORES } from '../components/Dona.jsx';
-import { ACTIVIDADES, NOMBRES, DIAS_MES, umbrales } from '../lib/calculo.js';
+import { ACTIVIDADES, NOMBRES, FACTORES, CRITERIOS } from '../lib/calculo.js';
 import { NIVELES, fmt } from '../lib/formulario.js';
 
 const PERIODOS = [
-  { id: 'dia', texto: 'Diario', factor: 1, unidad: 'día' },
-  { id: 'semana', texto: 'Semanal', factor: 7, unidad: 'semana' },
-  { id: 'mes', texto: 'Mensual', factor: DIAS_MES, unidad: 'mes' },
+  { id: 'dia', texto: 'Diario', factor: FACTORES.dia, unidad: 'día' },
+  { id: 'semana', texto: 'Semanal', factor: FACTORES.semana, unidad: 'semana' },
+  { id: 'mes', texto: 'Mensual', factor: FACTORES.mes, unidad: 'mes' },
 ];
 
-export default function Resultados({ cat, resultado, usuario, estadoGuardado, onGuardar, onRecalcular }) {
+export default function Resultados({ resultado, usuario, estadoGuardado, onGuardar, onRecalcular, editando }) {
   const [periodo, setPeriodo] = useState('dia');
 
   if (!resultado) {
@@ -27,9 +27,12 @@ export default function Resultados({ cat, resultado, usuario, estadoGuardado, on
   }
 
   const p = PERIODOS.find((x) => x.id === periodo);
-  const { bajoMax, moderadoMax } = umbrales(cat);
+  const { bajoMax, moderadoMax } = resultado.umbrales ?? {};
   const nivel = resultado.nivel;
-  const total = resultado.litros_dia * p.factor;
+  const rango = resultado.periodos?.[periodo];
+  const total = rango?.total[resultado.criterio] ?? resultado['litros_' + periodo] ?? resultado.litros_dia * p.factor;
+  const textoRango = (r) => fmt(r.minimo, 2) + '–' + fmt(r.maximo, 2) + ' L';
+  const porPersona = rango?.porPersona[resultado.criterio] ?? total / resultado.num_personas;
 
   return (
     <section className="pagina pagina--ancha">
@@ -39,7 +42,7 @@ export default function Resultados({ cat, resultado, usuario, estadoGuardado, on
           <h1 className="pagina__titulo pagina__titulo--izq">Tu huella hídrica</h1>
           <p className="pagina__sub">Una fotografía de cómo usa el agua tu hogar.</p>
         </div>
-        <button type="button" className="btn btn--contorno btn--chico" onClick={onRecalcular}><Icon nombre="refrescar" tam={14} /> Recalcular</button>
+        <button type="button" className="btn btn--contorno btn--chico" onClick={onRecalcular}><Icon nombre="refrescar" tam={14} /> {editando ? 'Editar respuestas' : 'Recalcular'}</button>
       </div>
 
       <div className="resultados">
@@ -53,14 +56,17 @@ export default function Resultados({ cat, resultado, usuario, estadoGuardado, on
               ))}
             </div>
           </div>
-          <p className="cifra"><strong>{fmt(total)}</strong> <span>litros</span></p>
-          <p className="cifra__sub">{fmt(resultado.por_persona)} litros por persona al día</p>
+          <p className="cifra"><strong>{fmt(total, 2)}</strong> <span>litros</span></p>
+          <p className="cifra__sub">{fmt(porPersona, 2)} litros por persona · {p.unidad}</p>
+          {rango && <p className="cifra__sub">{CRITERIOS[resultado.criterio]} · Rango del hogar {textoRango(rango.total)}</p>}
+          {rango && <p className="cifra__sub">Rango por persona {textoRango(rango.porPersona)}</p>}
 
-          <div className={`nivel nivel--${nivel.toLowerCase()}`}>
+          {nivel && <div className={`nivel nivel--${nivel.toLowerCase()}`}>
             <div className="nivel__fila">
               <span>Nivel de consumo</span>
               <span className="nivel__pildora">{NIVELES[nivel]}</span>
             </div>
+            {resultado.umbrales && <>
             <div className="nivel__barra" aria-hidden="true">
               <span className={nivel === 'BAJO' ? 'on bajo' : 'bajo'} />
               <span className={nivel === 'MODERADO' ? 'on moderado' : 'moderado'} />
@@ -72,28 +78,29 @@ export default function Resultados({ cat, resultado, usuario, estadoGuardado, on
             <p className="nivel__nota">
               Escala propuesta por este proyecto a partir de los niveles de servicio de la OMS (2003); no es una norma oficial. Cifras en litros por persona al día.
             </p>
+            </>}
             {nivel === 'BAJO' && (
               <p className="nivel__nota nivel__nota--aviso">
                 Ojo: consumir poco no siempre significa ahorrar; también puede indicar falta de acceso al agua.
               </p>
             )}
-          </div>
+          </div>}
         </article>
 
         <article className="tarjeta">
           <h2 className="tarjeta__titulo">Desglose por actividad</h2>
-          <div className="desglose">
-            <Dona porcentajes={resultado.porcentajes} centro={fmt(resultado.litros_dia)} subcentro="L / día" />
+          {rango ? <div className="desglose">
+            <Dona porcentajes={resultado.porcentajes} centro={fmt(total)} subcentro={'L / ' + p.unidad} />
             <ul className="leyenda">
               {ACTIVIDADES.map((a) => (
                 <li key={a}>
                   <span className="leyenda__punto" style={{ background: COLORES[a] }} />
                   <span className="leyenda__nombre">{NOMBRES[a]}</span>
-                  <span className="leyenda__valor">{Math.round(resultado.porcentajes[a])}%</span>
+                  <span className="leyenda__valor">{fmt(rango.porActividad[a][resultado.criterio], 2)} L · {Math.round(resultado.porcentajes[a])}%<br /><small>{textoRango(rango.porActividad[a])}</small></span>
                 </li>
               ))}
             </ul>
-          </div>
+          </div> : <p className="cifra__sub">El registro original conserva los totales. El desglose y los rangos están disponibles al recalcular.</p>}
         </article>
       </div>
 
@@ -113,12 +120,12 @@ export default function Resultados({ cat, resultado, usuario, estadoGuardado, on
           <a href="#/historial" className="btn btn--primario btn--chico"><Icon nombre="check" tam={14} /> Ver mi historial</a>
         ) : (
           <button type="button" className="btn btn--primario btn--chico" onClick={onGuardar} disabled={estadoGuardado.guardando}>
-            <Icon nombre="guardar" tam={14} /> {estadoGuardado.guardando ? 'Guardando…' : 'Guardar estimación en mi historial'}
+            <Icon nombre="guardar" tam={14} /> {estadoGuardado.guardando ? 'Guardando…' : editando ? 'Guardar cambios' : 'Guardar estimación en mi historial'}
           </button>
         )}
       </div>
       {estadoGuardado.error && <p className="aviso aviso--error" role="alert">{estadoGuardado.error}</p>}
-      <p className="enlace-centro"><a href="#/recomendaciones">Ver mis recomendaciones <Icon nombre="flecha" tam={14} /></a></p>
+      {rango && <p className="enlace-centro"><a href="#/recomendaciones">Ver mis recomendaciones <Icon nombre="flecha" tam={14} /></a></p>}
     </section>
   );
 }

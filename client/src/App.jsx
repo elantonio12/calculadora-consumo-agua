@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import Header from './components/Header.jsx';
 import Inicio from './pages/Inicio.jsx';
 import Calculadora from './pages/Calculadora.jsx';
@@ -35,6 +35,14 @@ export default function App() {
   const [paso, setPaso] = useState(0);
   const [errores, setErrores] = useState({});
   const [resultado, setResultado] = useState(null);
+  const [formResultado, setFormResultado] = useState(null);
+  const [idEdicion, setIdEdicion] = useState(null);
+  const [calculando, setCalculando] = useState(false);
+  const claveGuardado = useRef(null);
+  const guardando = useRef(false);
+  const operacion = useRef(0);
+  const abrirDetalle = useRef(0);
+  const duenoEdicion = useRef(null);
   const [estadoGuardado, setEstadoGuardado] = useState(SIN_GUARDAR);
   const [tabAuth, setTabAuth] = useState('registro');
   const [historial, setHistorial] = useState([]);
@@ -58,7 +66,7 @@ export default function App() {
     api.me().then((r) => setUsuario(r.usuario)).catch(() => setUsuario(null));
   }, []);
 
-  useEffect(() => { guardarLocal(form); }, [form]);
+  useEffect(() => { guardarLocal(idEdicion == null ? form : null); }, [form, idEdicion]);
 
   useEffect(() => {
     const titulos = { inicio: 'Inicio', calculadora: 'Calculadora', resultados: 'Resultados', recomendaciones: 'Recomendaciones', historial: 'Historial' };
@@ -68,31 +76,72 @@ export default function App() {
   useEffect(() => {
     if (ruta !== 'historial' || !usuario) return;
     setCargandoH(true); setErrorH('');
+    let vigente = true;
     api.historial()
-      .then((r) => setHistorial(r.estimaciones))
-      .catch((e) => { if (e.status === 401) setUsuario(null); else setErrorH(e.message); })
-      .finally(() => setCargandoH(false));
+      .then((r) => { if (vigente) setHistorial(r.estimaciones); })
+      .catch((e) => {
+        if (!vigente) return;
+        if (e.status === 401) setUsuario(null);
+        else setErrorH(e.message);
+      })
+      .finally(() => { if (vigente) setCargandoH(false); });
+    return () => { vigente = false; };
   }, [ruta, usuario]);
 
   const abrirLogin = () => { setTabAuth('login'); ir('inicio'); };
 
   function onAuth(u) {
     setUsuario(u);
+    if (duenoEdicion.current != null && duenoEdicion.current !== u.id_usuario) {
+      onNueva();
+      return;
+    }
     ir(resultado ? 'resultados' : 'calculadora');
   }
   async function onSalir() {
     try { await api.logout(); } catch { /* si falla, igual se limpia la vista */ }
+    operacion.current++;
+    abrirDetalle.current++;
     setUsuario(null); setHistorial([]); setEstadoGuardado(SIN_GUARDAR);
+    setIdEdicion(null); setResultado(null); setFormResultado(null); setCalculando(false);
+    duenoEdicion.current = null;
+    claveGuardado.current = null;
+    setForm(cat ? conDefaults(formInicial(), cat) : formInicial());
     ir('inicio');
   }
 
-  function onCalcular() {
-    setResultado(calcular(form, cat));
-    setEstadoGuardado(SIN_GUARDAR);
-    ir('resultados');
+  async function onCalcular() {
+    if (calculando) return;
+    const solicitud = ++operacion.current;
+    setCalculando(true);
+    try {
+      calcular(form, cat);
+      const r = await api.calcular(aApi(form, cat));
+      if (solicitud !== operacion.current) return;
+      claveGuardado.current = window.crypto.randomUUID();
+      setResultado(r);
+      setFormResultado(form);
+      setEstadoGuardado(SIN_GUARDAR);
+      ir('resultados');
+    } catch (e) {
+      if (solicitud === operacion.current) setErrores({ calculo: e.message });
+    } finally {
+      if (solicitud === operacion.current) setCalculando(false);
+    }
   }
-  function onRecalcular() { setPaso(0); setErrores({}); ir('calculadora'); }
+
+  function onRecalcular() {
+    if (formResultado) setForm(formResultado);
+    setPaso(0); setErrores({}); ir('calculadora');
+  }
+
   function onNueva() {
+    operacion.current++;
+    abrirDetalle.current++;
+    setCalculando(false);
+    setIdEdicion(null); setFormResultado(null);
+    duenoEdicion.current = null;
+    claveGuardado.current = null;
     setForm(conDefaults(formInicial(), cat));
     setPaso(0); setErrores({}); setResultado(null); setEstadoGuardado(SIN_GUARDAR);
     ir('calculadora');
@@ -100,29 +149,50 @@ export default function App() {
 
   async function onGuardar() {
     if (!usuario) { abrirLogin(); return; }
+    if (guardando.current || !formResultado) return;
+    guardando.current = true;
+    const solicitud = operacion.current;
     setEstadoGuardado({ guardando: true, guardada: false, error: '' });
     try {
-      await api.guardar(aApi(form, resultado));
+      const datos = aApi(formResultado, cat);
+      const guardada = idEdicion
+        ? await api.editar(idEdicion, datos)
+        : await api.guardar({ ...datos, clave_guardado: claveGuardado.current });
+      if (solicitud !== operacion.current) return;
+      duenoEdicion.current = usuario.id_usuario;
+      setIdEdicion(guardada.id_estimacion);
+      setResultado(guardada.resultado);
       setEstadoGuardado({ guardando: false, guardada: true, error: '' });
     } catch (e) {
+      if (solicitud !== operacion.current) return;
       if (e.status === 401) setUsuario(null);
       setEstadoGuardado({ guardando: false, guardada: false, error: e.status === 401 ? 'Tu sesión expiró. Inicia sesión de nuevo.' : e.message });
+    } finally {
+      guardando.current = false;
     }
   }
 
   async function abrirEstimacion(id, destino) {
+    const solicitud = ++abrirDetalle.current;
     try {
       const d = await api.detalle(id);
-      const f = conDefaults(deApi(d), cat);
+      if (solicitud !== abrirDetalle.current) return;
+      operacion.current++;
+      setCalculando(false);
+      const f = deApi(d);
+      duenoEdicion.current = usuario.id_usuario;
+      setIdEdicion(d.id_estimacion);
       setForm(f);
+      setFormResultado(f);
       if (destino === 'resultados') {
-        setResultado(calcular(f, cat));
+        setResultado(d.resultado ?? { ...d, por_persona: d.litros_dia / d.num_personas });
         setEstadoGuardado({ guardando: false, guardada: true, error: '' });
       } else {
         setPaso(0); setErrores({}); setResultado(null); setEstadoGuardado(SIN_GUARDAR);
       }
       ir(destino);
     } catch (e) {
+      if (solicitud !== abrirDetalle.current) return;
       if (e.status === 401) setUsuario(null);
       setErrorH(e.message);
     }
@@ -143,12 +213,12 @@ export default function App() {
     contenido = <section className="pagina"><div className="tarjeta vacio"><p>Cargando…</p></div></section>;
   } else if (ruta === 'calculadora') {
     contenido = <Calculadora cat={cat} form={form} setForm={setForm} paso={Math.min(paso, PASOS.length - 1)} setPaso={setPaso}
-      errores={errores} setErrores={setErrores} onCalcular={onCalcular} />;
+      errores={errores} setErrores={setErrores} onCalcular={onCalcular} calculando={calculando} editando={idEdicion != null} />;
   } else if (ruta === 'resultados') {
-    contenido = <Resultados cat={cat} resultado={resultado} usuario={usuario} estadoGuardado={estadoGuardado}
-      onGuardar={onGuardar} onRecalcular={onRecalcular} />;
+    contenido = <Resultados resultado={resultado} usuario={usuario} estadoGuardado={estadoGuardado}
+      onGuardar={onGuardar} onRecalcular={onRecalcular} editando={idEdicion != null} />;
   } else if (ruta === 'recomendaciones') {
-    contenido = <Recomendaciones cat={cat} resultado={resultado} form={form} />;
+    contenido = <Recomendaciones cat={cat} resultado={resultado} form={formResultado} />;
   } else {
     contenido = <Historial usuario={usuario} historial={historial} cargando={cargandoH} error={errorH}
       onVer={(id) => abrirEstimacion(id, 'resultados')} onEditar={(id) => abrirEstimacion(id, 'calculadora')}

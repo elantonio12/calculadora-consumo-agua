@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import Icon from '../components/Icon.jsx';
-import { NOMBRES, ahorroDucha, LITROS_GARRAFON, valorMedio, recomendacionesPersonalizadas } from '../lib/calculo.js';
+import { NOMBRES, ahorroMensual, LITROS_GARRAFON, recomendacionesPersonalizadas } from '../lib/calculo.js';
 import { fmt } from '../lib/formulario.js';
 
 const ICONO = { ducha: 'ducha', lavado_ropa: 'lavadora', lavado_trastes: 'trastes', sanitario: 'sanitario', riego: 'jardin' };
@@ -49,15 +49,53 @@ function TarjetaSinCifra({ r }) {
   );
 }
 
-export default function Recomendaciones({ cat, resultado, form }) {
-  const [nueva, setNueva] = useState(null);
+function Simulador({ mayor, form, resultado, cat }) {
+  const sanitarioDoble = cat.sanitarios.some((o) => o.id === Number(form.sanitario.tipo) && o.doble_descarga);
+  const usos = {
+    ducha: [form.ducha.duracion, 'Minutos por ducha', 'min'],
+    lavado_ropa: [form.ropa.cargas, 'Cargas de lavadora por semana', 'cargas'],
+    lavado_trastes: [form.trastes.veces, 'Lavados de trastes por día', 'lavados'],
+    sanitario: sanitarioDoble ? [100, 'Porcentaje de descargas actuales (reducidas y completas)', '%']
+      : [form.sanitario.descargas, 'Descargas por persona al día', 'descargas'],
+    riego: [form.riego.veces, 'Riegos por semana', 'riegos'],
+  };
+  const [actual, etiqueta, unidad] = usos[mayor];
+  const max = Number(actual);
+  const [nuevo, setNuevo] = useState(max);
+  const ahorro = ahorroMensual(resultado, mayor, max, nuevo);
+  const garrafones = ahorro / LITROS_GARRAFON;
 
-  if (!resultado) {
+  return (
+    <div className="simulador">
+      <div className="simulador__izq">
+        <span className="simulador__etiqueta">SIMULADOR DE AHORRO</span>
+        <h2 className="simulador__titulo">{NOMBRES[mayor]}</h2>
+        <label className="simulador__sub" htmlFor="simular-uso">{etiqueta}</label>
+        <input id="simular-uso" type="range" min="0" max={max} step={Number.isInteger(max) ? 1 : 0.01}
+          value={nuevo} onChange={(e) => setNuevo(Number(e.target.value))} className="deslizador"
+          style={{ '--lleno': (max ? nuevo / max * 100 : 0) + '%' }} />
+        <div className="simulador__rango"><span>0 {unidad}</span><span>{max} {unidad}</span></div>
+        <p className="simulador__valor">{fmt(nuevo, 2)} {unidad}</p>
+      </div>
+      <div className="simulador__der" aria-live="polite">
+        <span className="simulador__etiqueta">AHORRO POTENCIAL</span>
+        <p className="simulador__ahorro">{fmt(ahorro)} L</p>
+        <p className="simulador__mes">al mes</p>
+        <p className="simulador__eq">Equivale a {fmt(garrafones, 1)} garrafones de {LITROS_GARRAFON} L</p>
+        <p className="simulador__nota">Usa el consumo de tu estimación y un mes de 30 días.{mayor === "sanitario" && sanitarioDoble && " Ambos tipos de descarga se reducen en la misma proporción."}</p>
+      </div>
+    </div>
+  );
+}
+
+export default function Recomendaciones({ cat, resultado, form }) {
+
+  if (!resultado?.porActividad || !form) {
     return (
       <section className="pagina">
         <div className="tarjeta vacio">
           <span className="vacio__icono"><Icon nombre="bombilla" tam={22} /></span>
-          <h2>Primero calcula tu consumo</h2>
+          <h2>Calcula tu consumo para ver recomendaciones</h2>
           <p>Con tus respuestas identificamos la actividad donde más puedes ahorrar.</p>
           <a href="#/calculadora" className="btn btn--primario">Ir a la calculadora <Icon nombre="flecha" tam={15} /></a>
         </div>
@@ -67,13 +105,6 @@ export default function Recomendaciones({ cat, resultado, form }) {
 
   const mayor = resultado.actividad_mayor;
   const { conCifra, sinCifra } = recomendacionesPersonalizadas(form, cat, resultado);
-
-  const durActual = Number(form.ducha.duracion) || 0;
-  const maxSlider = Math.max(20, Math.ceil(durActual));
-  const valor = nueva == null ? durActual : Math.min(nueva, maxSlider);
-  const ahorro = ahorroDucha(form, cat, valor);
-  const garrafones = ahorro / LITROS_GARRAFON;
-  const regadera = cat.regaderas.find((o) => String(o.id) === String(form.ducha.regadera));
 
   return (
     <section className="pagina pagina--ancha">
@@ -101,27 +132,7 @@ export default function Recomendaciones({ cat, resultado, form }) {
         <p className="nota-pie nota-pie--izq">Con lo que elegiste no encontramos cambios con ahorro medido: ya usas opciones eficientes.</p>
       )}
 
-      <div className="simulador">
-        <div className="simulador__izq">
-          <span className="simulador__etiqueta">SIMULADOR DE AHORRO</span>
-          <h2 className="simulador__titulo">¿Y si acortas tus duchas?</h2>
-          <p className="simulador__sub">Mueve el control para descubrir tu ahorro potencial mensual.</p>
-          <input type="range" min="0" max={maxSlider} step="1" value={valor} onChange={(e) => setNueva(Number(e.target.value))}
-            aria-label="Nueva duración de la ducha en minutos" className="deslizador"
-            style={{ '--lleno': `${(valor / maxSlider) * 100}%` }} />
-          <div className="simulador__rango"><span>0 min</span><span>{maxSlider} min</span></div>
-          <p className="simulador__valor">Nueva duración: {valor} {valor === 1 ? 'minuto' : 'minutos'}</p>
-        </div>
-        <div className="simulador__der" aria-live="polite">
-          <span className="simulador__etiqueta">AHORRO POTENCIAL</span>
-          <p className="simulador__ahorro">{fmt(ahorro)} L</p>
-          <p className="simulador__mes">al mes</p>
-          <p className="simulador__eq">Equivale a {fmt(garrafones, 1)} {Math.round(garrafones * 10) / 10 === 1 ? 'garrafón' : 'garrafones'} de agua</p>
-          <p className="simulador__nota">
-            Garrafón de {LITROS_GARRAFON} L. Con {regadera ? `~${fmt(valorMedio(regadera), 1)} L/min` : 'tu regadera'} (punto medio del rango de la fuente), tus {form.personas} personas y {form.ducha.frecuencia} duchas por persona a la semana; 1 mes = 30 días.
-          </p>
-        </div>
-      </div>
+      {mayor && <Simulador key={mayor + JSON.stringify(form)} mayor={mayor} form={form} resultado={resultado} cat={cat} />}
 
       {sinCifra.length > 0 && (
         <>

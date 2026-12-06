@@ -1,7 +1,7 @@
 // Pruebas con el ejecutor integrado de Node:  npm test   (sin dependencias extra)
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { calcular, ahorroDucha, clasificar, valorMedio } from './calculo.js';
+import { calcular, ahorroDucha, ahorroMensual, clasificar, valorMedio } from './calculo.js';
 import { formInicial } from './formulario.js';
 
 const cat = {
@@ -122,4 +122,55 @@ test('no recomienda nada de una actividad que no haces', () => {
   f.ropa.cargas = '0';
   const { conCifra } = recomendacionesPersonalizadas(f, catRec, calcular(f, catRec));
   assert.ok(!conCifra.some((r) => r.actividad === 'lavado_ropa'));
+});
+
+test('genera rangos por actividad y periodo para cada criterio', () => {
+  const f = form();
+  for (const [criterio, ducha] of [['minimo', 80], ['medio', 140], ['maximo', 200]]) {
+    const r = calcular({ ...f, criterio }, cat);
+    assert.equal(r.porActividad.ducha, ducha);
+    assert.equal(r.periodos.semana.porActividad.ducha[criterio], ducha * 7);
+    assert.equal(r.periodos.mes.total[criterio], r.litros_dia * 30);
+    assert.equal(r.periodos.mes.porPersona[criterio], r.litros_dia * 15);
+    assert.deepEqual(r.periodos.dia.porActividad.ducha, { minimo: 80, medio: 140, maximo: 200 });
+  }
+});
+
+test('separa descargas y conserva su consumo en los tres criterios', () => {
+  const f = form();
+  const doble = { ...cat, sanitarios: [{ id: 1, doble_descarga: true, litros_reducida: 4.2, litros_completa: 6 }] };
+  f.sanitario = { tipo: '1', reducidas: '3', completas: '2' };
+  assert.deepEqual(calcular(f, doble).periodos.dia.porActividad.sanitario, { minimo: 49.2, medio: 49.2, maximo: 49.2 });
+  f.sanitario.completas = '';
+  assert.throws(() => calcular(f, doble), /Descargas completas/);
+});
+
+test('rechaza coeficientes nulos, respuestas inválidas y opciones ausentes', () => {
+  assert.throws(() => calcular(form(), { ...cat, regaderas: [{ id: 1, litros_min: null, litros_max: 10 }] }), /coeficientes/);
+  assert.throws(() => calcular({ ...form(), criterio: null }, cat), /Criterio/);
+  assert.throws(() => calcular({ ...form(), personas: true }, cat), /Personas/);
+  assert.throws(() => calcular({ ...form(), ropa: { tipo: 999, cargas: 1 } }, cat), /catálogo/);
+  assert.throws(() => calcular({ ...form(), trastes: { metodo: 2, veces: 1, volumen: '' } }, cat), /Volumen/);
+});
+
+test('las recomendaciones de doble descarga solo cuentan las descargas completas', () => {
+  const f = form();
+  f.sanitario = { tipo: '9', reducidas: '4', completas: '1' };
+  const doble = { ...catRec, sanitarios: [{ id: 9, doble_descarga: true, litros_reducida: 4.2, litros_completa: 6 }] };
+  let r = recomendacionesPersonalizadas(f, doble, calcular(f, doble));
+  assert.equal(r.conCifra.find((x) => x.id === 5).ahorroMesMax, 2 * 30 * 1.8);
+  f.sanitario.completas = '0';
+  r = recomendacionesPersonalizadas(f, doble, calcular(f, doble));
+  assert.ok(!r.conCifra.some((x) => x.id === 5));
+});
+
+test('el simulador usa el consumo seleccionado y limita ahorros para cualquier actividad', () => {
+  const r = calcular({ ...form(), criterio: 'minimo' }, cat);
+  for (const actividad of Object.keys(r.porActividad)) {
+    const consumo = r.periodos.mes.porActividad[actividad].minimo;
+    assert.equal(ahorroMensual(r, actividad, 10, 11), 0);
+    assert.equal(ahorroMensual(r, actividad, 10, 5), consumo / 2);
+    assert.equal(ahorroMensual(r, actividad, 10, -5), consumo);
+    assert.equal(ahorroMensual(r, actividad, 0, 0), 0);
+  }
 });

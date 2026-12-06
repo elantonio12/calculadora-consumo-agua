@@ -2,6 +2,7 @@ const path = require('path');
 const express = require('express');
 const crearRutasAuth = require('./auth/rutas');
 const crearRutasCatalogos = require('./catalogos');
+const { calcularSolicitud, responderError } = require('./calcular');
 const crearRutasEstimaciones = require('./estimaciones');
 
 // Construye la app de Express. Recibe `db` para poder probarla con otra base (ver test/).
@@ -35,6 +36,14 @@ function crearApp({ db, isProd = process.env.NODE_ENV === 'production', sessionS
 
   // Catálogos (públicos) y estimaciones (requieren sesión)
   app.use('/api/catalogos', crearRutasCatalogos({ db }));
+  app.post('/api/calcular', async (req, res, next) => {
+    try {
+      const { resultado } = await calcularSolicitud(db, req.body);
+      res.json(resultado);
+    } catch (err) {
+      return responderError(err, res, next);
+    }
+  });
   app.use('/api/estimaciones', crearRutasEstimaciones({ db, sessionSecret }));
 
   // Cualquier /api desconocida responde JSON (no el HTML del frontend).
