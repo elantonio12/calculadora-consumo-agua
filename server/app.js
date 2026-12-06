@@ -3,6 +3,7 @@ const express = require('express');
 const crearRutasAuth = require('./auth/rutas');
 const crearRutasCatalogos = require('./catalogos');
 const crearRutasEstimaciones = require('./estimaciones');
+const crearRutasMeta = require('./meta');
 
 // Construye la app de Express. Recibe `db` para poder probarla con otra base (ver test/).
 function crearApp({ db, isProd = process.env.NODE_ENV === 'production', sessionSecret = process.env.SESSION_SECRET } = {}) {
@@ -36,6 +37,7 @@ function crearApp({ db, isProd = process.env.NODE_ENV === 'production', sessionS
   // Catálogos (públicos) y estimaciones (requieren sesión)
   app.use('/api/catalogos', crearRutasCatalogos({ db }));
   app.use('/api/estimaciones', crearRutasEstimaciones({ db, sessionSecret }));
+  app.use('/api/meta', crearRutasMeta({ db, sessionSecret }));
 
   // Cualquier /api desconocida responde JSON (no el HTML del frontend).
   app.use('/api', (_req, res) => res.status(404).json({ error: 'Ruta no encontrada' }));

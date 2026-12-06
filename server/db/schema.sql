@@ -15,7 +15,8 @@ CREATE TABLE usuarios (
   nombre           TEXT        NOT NULL,
   correo           TEXT        NOT NULL,
   contrasena_hash  TEXT        NOT NULL,              -- bcrypt, nunca texto plano (RNF-02)
-  fecha_registro   TIMESTAMPTZ NOT NULL DEFAULT now()
+  fecha_registro   TIMESTAMPTZ NOT NULL DEFAULT now(),
+  meta_litros_pp   NUMERIC(8,2) CHECK (meta_litros_pp IS NULL OR (meta_litros_pp >= 10 AND meta_litros_pp <= 1000))  -- meta personal, L/persona/día
 );
 CREATE UNIQUE INDEX usuarios_correo_uq ON usuarios (lower(correo));
 

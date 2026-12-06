@@ -86,3 +86,34 @@ describe('/api/estimaciones', () => {
     expect((await pg.query('SELECT count(*)::int n FROM estimaciones')).rows[0].n).toBe(antes);
   });
 });
+
+describe('/api/estimaciones/respuestas', () => {
+  test('devuelve todas con respuestas, de la más vieja a la más nueva, solo del dueño', async () => {
+    await request(app).post('/api/estimaciones').set('Cookie', cookie).send({ ...cuerpo(), litros_dia: 300 });
+    const r = await request(app).get('/api/estimaciones/respuestas').set('Cookie', cookie);
+    expect(r.status).toBe(200);
+    expect(r.body.estimaciones.length).toBeGreaterThanOrEqual(2);
+    const fechas = r.body.estimaciones.map((e) => new Date(e.fecha).getTime());
+    expect([...fechas].sort((a, b) => a - b)).toEqual(fechas);
+    expect(r.body.estimaciones[0].respuestas.ducha.id_tipo_regadera).toBe(cuerpo().respuestas.ducha.id_tipo_regadera);
+    const ajeno = await request(app).get('/api/estimaciones/respuestas').set('Cookie', cookie2);
+    expect(ajeno.body.estimaciones).toHaveLength(0);
+    expect((await request(app).get('/api/estimaciones/respuestas')).status).toBe(401);
+  });
+});
+
+describe('/api/meta', () => {
+  test('sin meta al inicio, se guarda, se lee y se quita', async () => {
+    expect((await request(app).get('/api/meta').set('Cookie', cookie)).body.meta).toBeNull();
+    expect((await request(app).put('/api/meta').set('Cookie', cookie).send({ meta: 90 })).body.meta).toBe(90);
+    expect((await request(app).get('/api/meta').set('Cookie', cookie)).body.meta).toBe(90);
+    expect((await request(app).get('/api/meta').set('Cookie', cookie2)).body.meta).toBeNull(); // es por usuario
+    expect((await request(app).put('/api/meta').set('Cookie', cookie).send({ meta: null })).body.meta).toBeNull();
+  });
+  test('rechaza valores fuera de rango y pide sesión', async () => {
+    for (const meta of [5, 5000, '90', -1]) {
+      expect((await request(app).put('/api/meta').set('Cookie', cookie).send({ meta })).status).toBe(400);
+    }
+    expect((await request(app).put('/api/meta').send({ meta: 90 })).status).toBe(401);
+  });
+});

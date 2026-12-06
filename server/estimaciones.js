@@ -25,6 +25,32 @@ function validar(b) {
   return null;
 }
 
+const SELECT_DETALLE = `SELECT e.id_estimacion, e.fecha, e.num_personas, e.litros_dia, e.actividad_mayor, e.nivel,
+                d.id_tipo_regadera, d.frecuencia_semanal AS d_frec, d.duracion_min AS d_dur,
+                l.id_tipo_lavadora, l.cargas_semana,
+                t.id_metodo_trastes, t.frecuencia_diaria, t.volumen_usuario_l AS t_vol,
+                s.id_tipo_sanitario, s.descargas_dia,
+                g.id_metodo_riego, g.frecuencia_semanal AS g_frec, g.duracion_min AS g_dur, g.volumen_usuario_l AS g_vol
+           FROM estimaciones e
+           JOIN ducha d USING (id_estimacion) JOIN lavado_ropa l USING (id_estimacion)
+           JOIN lavado_trastes t USING (id_estimacion) JOIN descarga_sanitario s USING (id_estimacion)
+           JOIN riego g USING (id_estimacion)`;
+
+const n = (v) => (v == null ? null : Number(v));
+function aDetalle(r) {
+  return {
+    id_estimacion: r.id_estimacion, fecha: r.fecha, num_personas: r.num_personas,
+    litros_dia: n(r.litros_dia), actividad_mayor: r.actividad_mayor, nivel: r.nivel,
+    respuestas: {
+      ducha: { id_tipo_regadera: r.id_tipo_regadera, frecuencia_semanal: n(r.d_frec), duracion_min: n(r.d_dur) },
+      lavado_ropa: { id_tipo_lavadora: r.id_tipo_lavadora, cargas_semana: n(r.cargas_semana) },
+      lavado_trastes: { id_metodo_trastes: r.id_metodo_trastes, frecuencia_diaria: n(r.frecuencia_diaria), volumen_usuario_l: n(r.t_vol) },
+      sanitario: { id_tipo_sanitario: r.id_tipo_sanitario, descargas_dia: n(r.descargas_dia) },
+      riego: { id_metodo_riego: r.id_metodo_riego, frecuencia_semanal: n(r.g_frec), duracion_min: n(r.g_dur), volumen_usuario_l: n(r.g_vol) },
+    },
+  };
+}
+
 module.exports = function crearRutasEstimaciones({ db, sessionSecret }) {
   const router = express.Router();
   router.use(requiereSesion({ db, secret: sessionSecret }));
@@ -78,39 +104,30 @@ module.exports = function crearRutasEstimaciones({ db, sessionSecret }) {
     }
   });
 
+  // Todas las estimaciones con sus respuestas, de la más vieja a la más nueva (avance por actividad).
+  router.get('/respuestas', async (req, res, next) => {
+    try {
+      const { rows } = await db.query(
+        `${SELECT_DETALLE} WHERE e.id_usuario = $1 ORDER BY e.fecha ASC, e.id_estimacion ASC LIMIT 200`,
+        [req.usuario.id_usuario]
+      );
+      res.json({ estimaciones: rows.map(aDetalle) });
+    } catch (err) {
+      next(err);
+    }
+  });
+
   // Detalle con las respuestas (solo del dueño).
   router.get('/:id', async (req, res, next) => {
     try {
       const id = Number(req.params.id);
       if (!Number.isInteger(id) || id < 1) return res.status(404).json({ error: 'No encontrada' });
       const { rows } = await db.query(
-        `SELECT e.id_estimacion, e.fecha, e.num_personas, e.litros_dia, e.actividad_mayor, e.nivel,
-                d.id_tipo_regadera, d.frecuencia_semanal AS d_frec, d.duracion_min AS d_dur,
-                l.id_tipo_lavadora, l.cargas_semana,
-                t.id_metodo_trastes, t.frecuencia_diaria, t.volumen_usuario_l AS t_vol,
-                s.id_tipo_sanitario, s.descargas_dia,
-                g.id_metodo_riego, g.frecuencia_semanal AS g_frec, g.duracion_min AS g_dur, g.volumen_usuario_l AS g_vol
-           FROM estimaciones e
-           JOIN ducha d USING (id_estimacion) JOIN lavado_ropa l USING (id_estimacion)
-           JOIN lavado_trastes t USING (id_estimacion) JOIN descarga_sanitario s USING (id_estimacion)
-           JOIN riego g USING (id_estimacion)
-          WHERE e.id_estimacion = $1 AND e.id_usuario = $2`,
+        `${SELECT_DETALLE} WHERE e.id_estimacion = $1 AND e.id_usuario = $2`,
         [id, req.usuario.id_usuario]
       );
       if (!rows.length) return res.status(404).json({ error: 'No encontrada' });
-      const r = rows[0];
-      const n = (v) => (v == null ? null : Number(v));
-      res.json({
-        id_estimacion: r.id_estimacion, fecha: r.fecha, num_personas: r.num_personas,
-        litros_dia: n(r.litros_dia), actividad_mayor: r.actividad_mayor, nivel: r.nivel,
-        respuestas: {
-          ducha: { id_tipo_regadera: r.id_tipo_regadera, frecuencia_semanal: n(r.d_frec), duracion_min: n(r.d_dur) },
-          lavado_ropa: { id_tipo_lavadora: r.id_tipo_lavadora, cargas_semana: n(r.cargas_semana) },
-          lavado_trastes: { id_metodo_trastes: r.id_metodo_trastes, frecuencia_diaria: n(r.frecuencia_diaria), volumen_usuario_l: n(r.t_vol) },
-          sanitario: { id_tipo_sanitario: r.id_tipo_sanitario, descargas_dia: n(r.descargas_dia) },
-          riego: { id_metodo_riego: r.id_metodo_riego, frecuencia_semanal: n(r.g_frec), duracion_min: n(r.g_dur), volumen_usuario_l: n(r.g_vol) },
-        },
-      });
+      res.json(aDetalle(rows[0]));
     } catch (err) {
       next(err);
     }

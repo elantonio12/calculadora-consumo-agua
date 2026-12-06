@@ -25,4 +25,7 @@ export const api = {
   guardar: (d) => pedir('/api/estimaciones', { method: 'POST', body: d }),
   historial: () => pedir('/api/estimaciones'),
   detalle: (id) => pedir(`/api/estimaciones/${id}`),
+  respuestas: () => pedir('/api/estimaciones/respuestas'),
+  meta: () => pedir('/api/meta'),
+  guardarMeta: (meta) => pedir('/api/meta', { method: 'PUT', body: { meta } }),
 };
