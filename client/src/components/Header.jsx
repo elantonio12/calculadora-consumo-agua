@@ -1,4 +1,3 @@
-import Icon from './Icon.jsx';
 
 const NAV = [
   { ruta: 'calculadora', texto: 'Calculadora' },
@@ -12,7 +11,7 @@ export default function Header({ ruta, usuario, onLogin, onSalir }) {
     <header className="header">
       <div className="header__interior">
         <a className="logo" href="#/" aria-label="hyrax, ir al inicio">
-          <span className="logo__marca"><Icon nombre="gota" tam={16} /></span>
+          <img className="logo__marca" src="/logo-hyrax.png" alt="" width="34" height="34" />
           <span className="logo__texto">hyrax</span>
         </a>
         <nav className="nav" aria-label="Principal">
