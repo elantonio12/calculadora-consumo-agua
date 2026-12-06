@@ -252,3 +252,38 @@ button { cursor: pointer; }
 .rec--destacada { outline: 2px solid var(--teal); }
 .rec--simple .rec__ahorro { margin-top: auto; }
 .nota-pie--izq { text-align: left; margin-top: 12px; }
+
+/* Resumen y gráfica de avance (historial) */
+.resumen { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; margin-bottom: 14px; }
+.resumen__tile { background: #fff; border-radius: 16px; box-shadow: var(--sombra); padding: 14px 16px; display: flex; flex-direction: column; gap: 2px; }
+.resumen__etiqueta { font-size: 11px; font-weight: 600; color: var(--suave); }
+.resumen__tile strong { font-family: var(--titulos); font-size: 24px; font-weight: 800; color: var(--tinta); letter-spacing: -0.02em; }
+.resumen__nota { font-size: 11.5px; color: var(--suave); }
+.resumen__baja { color: #1e7d63 !important; }
+.resumen__sube { color: #b8423c !important; }
+.tarjeta--grafica { margin-bottom: 6px; }
+.grafica { position: relative; margin-top: 10px; }
+.grafica__svg { width: 100%; height: auto; display: block; overflow: visible; }
+.grafica__rejilla { stroke: #e7efee; stroke-width: 1; }
+.grafica__eje { font-size: 11px; fill: var(--suave); }
+.grafica__ref { stroke: var(--suave); stroke-width: 1; stroke-dasharray: 4 4; }
+.grafica__ref-texto { font-size: 10.5px; fill: var(--texto); }
+.grafica__guia { stroke: var(--borde); stroke-width: 1; }
+.grafica__linea { fill: none; stroke: var(--teal); stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
+.grafica__punto { fill: var(--teal); stroke: #fff; stroke-width: 2; transition: r 0.1s; }
+.grafica rect:focus { outline: none; }
+.grafica rect:focus-visible { outline: 2px solid rgba(10, 124, 134, 0.45); }
+.grafica__tip { position: absolute; pointer-events: none; background: #fff; border: 1px solid var(--borde); border-radius: 10px; box-shadow: var(--sombra); padding: 8px 10px; font-size: 12px; color: var(--texto); display: grid; gap: 1px; white-space: nowrap; z-index: 2; }
+.grafica__tip strong { color: var(--tinta); }
+
+/* Usar la última configuración (calculadora) */
+.ultima { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; background: #fff; border: 1.5px solid var(--menta); border-radius: 16px; box-shadow: var(--sombra); padding: 14px 18px; margin-bottom: 16px; }
+.ultima__icono { width: 36px; height: 36px; border-radius: 11px; background: var(--menta); color: var(--teal); display: grid; place-items: center; flex: none; }
+.ultima__texto { flex: 1; min-width: 220px; }
+.ultima__texto strong { color: var(--tinta); font-size: 14px; }
+.ultima__texto p { font-size: 12.5px; color: var(--suave); }
+.ultima__acciones { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.aviso--ok { background: var(--menta); color: var(--teal-osc); display: flex; align-items: center; gap: 6px; margin: 0 0 14px; }
+
+@media (max-width: 860px) { .resumen { grid-template-columns: 1fr 1fr; } }
+@media (max-width: 600px) { .ultima__acciones .btn { flex: 1; } }
