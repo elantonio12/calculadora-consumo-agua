@@ -7,7 +7,23 @@ import AvanceActividades from '../components/AvanceActividades.jsx';
 import { api } from '../lib/api.js';
 import { NIVELES, fmt, fmtFecha } from '../lib/formulario.js';
 
-export default function Historial({ cat, usuario, historial, cargando, error, onVer, onEditar, onNueva, onLogin }) {
+export default function Historial({ cat, usuario, historial, cargando, error, onVer, onEditar, onNueva, onLogin, onEliminar }) {
+  const [confirmando, setConfirmando] = useState(null);
+  const [eliminando, setEliminando] = useState(false);
+  const [errorEliminar, setErrorEliminar] = useState('');
+
+  async function eliminar(id) {
+    setEliminando(true); setErrorEliminar('');
+    try {
+      await onEliminar(id);
+      setConfirmando(null);
+    } catch (e) {
+      setErrorEliminar(e.message);
+    } finally {
+      setEliminando(false);
+    }
+  }
+
   return (
     <section className="pagina pagina--media">
       <div className="encabezado encabezado--fila">
@@ -58,7 +74,20 @@ export default function Historial({ cat, usuario, historial, cargando, error, on
                     <div className="tabla__acciones">
                     <button type="button" className="btn btn--suave btn--mini" onClick={() => onVer(h.id_estimacion)}><Icon nombre="ojo" tam={13} /> Ver detalle</button>
                     <button type="button" className="btn btn--contorno btn--mini" onClick={() => onEditar(h.id_estimacion)}><Icon nombre="lapiz" tam={13} /> Editar respuestas y recalcular</button>
+                    {confirmando === h.id_estimacion ? (
+                      <span className="confirmar" role="group" aria-label="Confirmar eliminación">
+                        <span className="confirmar__texto">¿Eliminar? No se puede deshacer.</span>
+                        <button type="button" className="btn btn--peligro btn--mini" disabled={eliminando} onClick={() => eliminar(h.id_estimacion)}>
+                          {eliminando ? 'Eliminando…' : 'Sí, eliminar'}
+                        </button>
+                        <button type="button" className="enlace-btn" disabled={eliminando} onClick={() => { setConfirmando(null); setErrorEliminar(''); }}>Cancelar</button>
+                      </span>
+                    ) : (
+                      <button type="button" className="btn btn--eliminar btn--mini" onClick={() => { setConfirmando(h.id_estimacion); setErrorEliminar(''); }}
+                        aria-label={`Eliminar la estimación del ${fmtFecha(h.fecha)}`}><Icon nombre="basura" tam={13} /> Eliminar</button>
+                    )}
                     </div>
+                    {confirmando === h.id_estimacion && errorEliminar && <p className="campo__error" role="alert">{errorEliminar}</p>}
                   </td>
                 </tr>
               ))}
