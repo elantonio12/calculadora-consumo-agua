@@ -149,7 +149,7 @@ export default function Calculadora({ cat, form, setForm, paso, setPaso, errores
               <Numero id="r-veces" etiqueta="¿Cuántas veces riegas por semana?" valor={form.riego.veces} onChange={set('riego', 'veces')} unidad="veces" error={e['riego.veces']} />
               {opRiego?.pide_volumen ? (
                 <Numero id="r-vol" etiqueta="Litros que usas en cada riego" valor={form.riego.volumen} onChange={set('riego', 'volumen')} unidad="litros" ayuda="Número de cubetas por el volumen de tu cubeta." error={e['riego.volumen']} />
-              ) : (
+              ) : opRiego?.unidad !== 'L/uso' && (
                 <Numero id="r-dur" etiqueta="Duración promedio de riego" valor={form.riego.duracion} onChange={set('riego', 'duracion')} unidad="minutos" error={e['riego.duracion']} />
               )}
               <Seleccion id="r-metodo" etiqueta="Método de riego" valor={form.riego.metodo} onChange={set('riego', 'metodo')} opciones={cat.riego} unidad="L/min" error={e['riego.metodo']} />

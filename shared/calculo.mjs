@@ -73,7 +73,7 @@ export function calcular(f, cat, criterio = f?.criterio === undefined ? 'medio' 
     lavado_trastes: tra.pide_volumen ? Array(2).fill(lavados * volumen(t.volumen)) : multiplicar(tra, lavados),
     sanitario,
     riego: rie.pide_volumen ? Array(2).fill(riegos * volumen(g.volumen)) :
-      multiplicar(rie, riegos * cantidad(g.duracion, 'Minutos de riego', 1440)),
+      multiplicar(rie, riegos * (rie.unidad === 'L/uso' ? 1 : cantidad(g.duracion, 'Minutos de riego', 1440))),
   };
   const rango = ([minimo, maximo], factor) => ({
     minimo: minimo * factor, medio: (minimo + maximo) / 2 * factor, maximo: maximo * factor,

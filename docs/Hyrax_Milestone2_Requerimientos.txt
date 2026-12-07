@@ -1,0 +1,665 @@
+HYRAX — SEGUNDO MILESTONE
+Extracto textual del PDF original del equipo. Fecha del documento: 10 de noviembre de 2026.
+Páginas físicas del PDF: 19 (objetivos) y 54–67 (tecnologías, RF y RNF).
+Se conserva el texto de las páginas y sus identificadores; el formato de tablas se representa con espacios.
+
+
+===== PÁGINA 19 DEL PDF ORIGINAL =====
+
+● Académica: integra requerimientos, diseño, programación y pruebas en un proyecto
+      con impacto real, y fortalece competencias de análisis de datos, diseño de interfaces y
+      trabajo en equipo.
+   ● Institucional: responde a la solicitud del profesor de atender un problema ambiental de
+      México, y puede representar a la institución como una muestra de proyectos
+      estudiantiles orientados a la sostenibilidad. Además, es replicable y ampliable en
+      futuras generaciones.
+   ● Social: ofrece una herramienta gratuita y de fácil acceso que fomenta la conciencia
+      ambiental y cambios de hábito medibles, y puede difundirse fácilmente en redes
+      sociales, escuelas y comunidades.
+
+Objetivo general
+
+Desarrollar una página web que permita estimar el consumo diario, semanal y mensual de
+agua en una casa habitacional de la colonia Carmen Serdán,
+
+Objetivos específicos
+
+   1. Investigar las cifras y referencias oficiales sobre consumo doméstico de agua en
+       México y los valores promedio de uso en duchas, lavado de ropa, lavado de trastes,
+       descargas de sanitario y riego de jardín o plantas.
+   2. Definir los requerimientos funcionales y no funcionales del sistema, así como el
+       perfil del usuario objetivo.
+   3. Diseñar un cuestionario claro y breve que recopile los datos de hábitos de consumo
+       sin resultar tedioso.
+   4. Establecer el modelo de cálculo que convierta las respuestas en litros consumidos por
+       día, semana y mes, con desglose por actividad.
+   5. Diseñar una interfaz web sencilla, intuitiva y adaptable a dispositivos móviles y de
+       escritorio.
+   6. Implementar el registro e inicio de sesión de usuarios, con almacenamiento seguro
+       de credenciales y del historial de estimaciones.
+   7. Implementar un módulo de recomendaciones que, según el nivel y el origen del
+       consumo, sugiera acciones concretas con su ahorro estimado.
+   8. Aplicar la herramienta en una casa habitación de la colonia Carmen Serdán como
+       caso de estudio, para validar su funcionamiento con datos reales.
+   9. Verificar el correcto funcionamiento del sistema mediante pruebas de cálculo, de
+       usabilidad, de seguridad y de compatibilidad entre navegadores.
+   10.Documentar el proyecto y presentar los resultados al profesor, incluyendo las
+       limitaciones de las estimaciones.Selección y justificación de la metodología Scrum
+
+
+Selección de la metodología de desarrollo
+
+Estudio comparativo para la selección de la metodología
+
+
+===== PÁGINA 54 DEL PDF ORIGINAL =====
+
+Análisis de tecnología a utilizar
+
+
+Para la selección de las tecnologías se dio mayor peso a su adecuación a las necesidades del proyecto
+que a la curva de aprendizaje. Actualmente, la documentación disponible y las herramientas de
+asistencia basadas en inteligencia artificial permiten aprender cualquier tecnología en menos tiempo,
+por lo que el criterio principal fue qué tanto contribuye cada opción a cumplir los requerimientos de
+la calculadora de consumo de agua dentro del calendario del curso y sin inversión económica.
+El sistema se divide en dos partes. En el navegador se ejecuta el cuestionario, la validación, el
+cálculo del consumo y las recomendaciones, junto con los coeficientes de referencia. En el servidor
+se atienden las funciones de cuenta e historial: registro, inicio y cierre de sesión, guardado y consulta
+de estimaciones. Las tecnologías elegidas responden a esa división.
+
+
+Frontend: React con Vite
+React es una biblioteca de JavaScript para construir interfaces a partir de componentes reutilizables
+[17], y Vite es la herramienta con la que se crea y empaqueta el proyecto. React conserva el estado
+de la interfaz, lo que permite avanzar y regresar en el cuestionario por pasos sin perder respuestas
+(RF-02), precargar las respuestas de una estimación guardada (RF-09) y actualizar al instante los
+resultados por periodo y el simulador de ahorro (RF-06, RF-08). Cada pantalla y elemento repetido
+es un componente independiente, lo que facilita el mantenimiento (RNF-10), y por defecto trata
+como texto lo que muestra en pantalla, en cumplimiento del RNF-07. Además, mantiene JavaScript
+como único lenguaje del sistema.
+
+Gráficas: Chart.js
+Chart.js es una biblioteca de JavaScript para crear gráficas interactivas. Se utiliza para la gráfica
+circular con la distribución del consumo por actividad del panel de resultados (RF-06), lo que facilita
+identificar qué actividades aportan más al total (RNF-01). Sus gráficas se adaptan automáticamente
+al tamaño de la pantalla (RNF-05) y funcionan en los navegadores de uso común (RNF-04). Es
+gratuita y se integra con React mediante un componente.
+
+Estilos: Bootstrap
+Bootstrap es un framework de CSS con un sistema de rejilla y componentes prediseñados. Se eligió
+porque su rejilla adaptable reorganiza formularios, botones, tablas y resultados en pantallas de 360 a
+1440 píxeles sin cortar textos ni controles (RNF-05). Sus componentes están probados en Chrome,
+Firefox, Edge y Safari (RNF-04), e incluye estilos para formularios, mensajes de validación, tablas y
+pestañas, como el cambio entre Registrarse e Iniciar sesión. Con ellos se obtiene una interfaz clara y
+consistente sin diseñar cada elemento desde cero (RNF-01, RF-04).
+
+
+
+Backend: Node.js
+Node.js es un entorno de ejecución de JavaScript del lado del servidor [18]. Se eligió por las
+siguientes razones:
+       ●    Un solo lenguaje en todo el sistema: el cálculo, la validación y las recomendaciones se
+           ejecutan en el navegador con JavaScript, y el servidor utiliza el mismo lenguaje. Esto
+           permite que cualquier integrante del equipo trabaje en cualquier parte del sistema y que la
+
+
+===== PÁGINA 55 DEL PDF ORIGINAL =====
+
+lógica de validación se reutilice en cliente y servidor (RF-04, RNF-07). Además, se
+         adapta a la forma de trabajo de Scrum, en la que las tareas se reparten de manera flexible
+         en cada sprint.
+       ●   Adecuado para las funciones del servidor: el servidor solo atiende el registro, el inicio
+         y cierre de sesión, y el guardado y consulta del historial (RF-01, RF-10, RF-11, RF-12).
+         Son operaciones cortas de lectura y escritura en la base de datos, el tipo de carga en el que
+         Node.js tiene buen desempeño gracias a su modelo asíncrono y no bloqueante.
+       ●     Ecosistema amplio: su gestor de paquetes (npm) ofrece librerías probadas para la
+         conexión con bases de datos, el cifrado de contraseñas y las pruebas automatizadas.
+       ●   Costo cero: es software libre.
+
+Framework del servidor: Express.js
+Express es un framework minimalista para Node.js que facilita la construcción de la API del sistema.
+Con él se definen las rutas que atienden las funciones de cuenta e historial, y se mantiene separada la
+lógica del servidor de la interfaz, como lo establece el RNF-10. Se eligió por ser ligero y de uso
+extendido; el proyecto solo requiere unos cuantos servicios, por lo que un framework más robusto
+agregaría complejidad sin aportar beneficios.
+
+Base de datos: PostgreSQL
+PostgreSQL es un sistema gestor de bases de datos relacional de código abierto. Se eligió por las
+siguientes razones:
+       ●       La información es relacional: cada usuario puede tener varias sesiones y varias
+           estimaciones, y cada estimación guarda sus respuestas, los totales por periodo y la fecha.
+           Estas relaciones de uno a muchos se representan de forma natural mediante tablas y llaves
+           foráneas.
+       ●       Reglas de negocio en la base de datos: una restricción de unicidad sobre el correo
+           electrónico impide registrar cuentas duplicadas (RF-01), y las consultas filtradas por
+           usuario garantizan que cada persona solo pueda ver sus propias estimaciones (RF-12).
+       ●       Integridad de los datos: ofrece restricciones, llaves foráneas, transacciones y tipos
+           numéricos exactos, lo que asegura que las estimaciones guardadas conserven valores
+           consistentes, en cumplimiento del RNF-09. También mitiga el riesgo R18 sobre un diseño
+           deficiente de la base de datos.
+       ●     Escalabilidad hacia trabajo futuro: con un esquema relacional bien diseñado, agregar
+           nuevas actividades, como la detección de fugas, no requiere rediseñar la base de datos.
+       ●     Gratuito y compatible: es software libre y se integra sin dificultad con Node.js.
+
+Cifrado de contraseñas: bcrypt
+bcrypt es una librería para Node.js que transforma las contraseñas en un hash antes de almacenarlas,
+de modo que nunca se guardan en texto plano. Corresponde a las funciones de hash especializadas
+que exige el RNF-02. También se utiliza para comparar la contraseña al iniciar sesión sin necesidad
+de descifrarla (RF-10), y su costo de cómputo configurable dificulta los ataques de fuerza bruta.
+
+Pruebas: Jest
+Jest es un framework de pruebas para JavaScript. Permite automatizar las pruebas del motor de
+cálculo: verificar que, a partir de datos de entrada conocidos, el sistema devuelva los litros correctos
+por día, semana y mes, y que el ahorro estimado nunca sea negativo. Con ello se atiende el objetivo
+
+
+===== PÁGINA 56 DEL PDF ORIGINAL =====
+
+específico 9 y el RNF-06, que exige que todos los casos críticos del motor de cálculo se superen
+antes de la entrega. También permite detectar errores cuando se modifican los coeficientes o las
+fórmulas en sprints posteriores.
+
+Control de versiones: Git y GitHub
+Git mantiene un historial de todos los cambios del código, y GitHub aloja el repositorio en la nube
+para que los seis integrantes trabajen en paralelo mediante ramas, sin sobrescribir el trabajo de los
+demás. Esto responde a una de las medidas de contingencia del análisis de riesgos: recuperar
+versiones anteriores desde el historial de Git. Además, GitHub funciona como respaldo del código y
+se conecta directamente con la plataforma de despliegue.
+
+Despliegue de la aplicación: Render
+Render es una plataforma en la nube que publica aplicaciones de Node.js directamente desde el
+repositorio de GitHub. Cada cambio integrado a la rama principal se despliega de forma automática,
+lo que facilita entregar incrementos funcionales al final de cada sprint. Su plan gratuito cubre las
+necesidades del proyecto, una aplicación ligera con tráfico bajo, y cumple con lo planteado en la
+viabilidad, ya que no requiere inversión económica. Su principal limitación es que el servicio se
+suspende tras un periodo sin uso y tarda alrededor de un minuto en reactivarse con la siguiente visita,
+lo cual es aceptable para un proyecto académico. Al publicarse desde el repositorio, la aplicación
+puede trasladarse a otro proveedor compatible con el mismo código fuente, como lo establece el
+RNF-08.
+
+Base de datos en la nube: Neon
+Neon ofrece PostgreSQL administrado en la nube, con un plan gratuito sin límite de tiempo y sin
+necesidad de tarjeta de crédito. Se eligió por encima de la base de datos gratuita de Render porque
+esta se elimina a los 30 días de su creación, lo que pondría en riesgo las cuentas y el historial de los
+usuarios durante el semestre. Neon incluye respaldos automáticos, que apoyan el mecanismo de
+recuperación requerido por el RNF-09. Al tratarse de PostgreSQL estándar, la aplicación se conecta
+como a una base local y puede migrarse a otro proveedor sin cambiar el código, lo que atiende los
+riesgos R6, R14 y R20 sobre la disponibilidad y los límites del hosting.
+
+
+===== PÁGINA 57 DEL PDF ORIGINAL =====
+
+Requerimientos funcionales
+
+
+
+
+    Requerimiento   El sistema debe permitir el registro de nuevos usuarios capturando los
+                    siguientes datos obligatorios: nombre completo, correo electrónico y
+                    contraseña.
+    Identificador   RF-01
+    Prioridad de   Alta                        Nombre        Registro de Usuarios
+    desarrollo
+    Entrada         Nombre completo, correo Salida            Confirmación de registro o
+                    electrónico y contraseña.                 mensaje de error.
+    Descripción     El sistema recibe los tres datos obligatorios, verifica que estén
+                    completos y registra la cuenta del usuario. Debe evitar la duplicación
+                    de correos y comunicar si el registro se realizó correctamente.
+    Precondición    El usuario accede al formulario de registro y no tiene una cuenta con el
+                    mismo correo.
+    Postcondición   La cuenta queda creada y el usuario recibe una confirmación, o se
+                    informa por qué no pudo registrarse.
+
+
+    Requerimiento   El sistema debe permitir registrar la frecuencia de uso de agua en
+                    distintas actividades diarias y semanales: regadera, lavadora, trastes,
+                    inodoro/baño y riego de jardín o plantas.
+    Identificador   RF-02
+    Prioridad de   Alta                        Nombre        Registro de Consumo de
+    desarrollo                                                Agua
+    Entrada         Tiempo y frecuencia de      Salida        Datos de los hábitos de
+                    regadera; cargas de                       consumo disponibles para su
+                    lavadora; frecuencia o                    procesamiento.
+                    tiempo de lavado de
+                    trastes; descargas del
+                    inodoro; frecuencia de
+                    riego.
+    Descripción     El cuestionario reúne las respuestas del usuario sobre las actividades
+                    diarias / semanales necesarias para el cálculo de consumo hidráulico,
+                    teniendo en cuenta la limitante de las áreas que se abarcaran para este
+                    prototipo.
+    Precondición    El usuario tiene abierto el cuestionario y conoce aproximadamente sus
+                    hábitos de consumo.
+    Postcondición   Los datos válidos quedan capturados para efectuar una estimación de
+                    consumo.
+
+
+===== PÁGINA 58 DEL PDF ORIGINAL =====
+
+Requerimiento   El sistema debe identificar la actividad que genere el mayor volumen
+                de gasto y mostrar al usuario sugerencias específicas de ahorro.
+Identificador   RF-03
+Prioridad de   Alta                        Nombre       Generación de
+desarrollo                                               recomendaciones
+                                                         personalizadas
+Entrada         Consumo estimado y        Salida         Actividad de mayor consumo
+                desglosado por actividad.                y sugerencias concretas de
+                                                         ahorro.
+Descripción     Una vez realizado el cálculo, el sistema identifica qué actividad
+                representa el mayor consumo estimado y selecciona recomendaciones
+                relacionadas con ese hábito, en lugar de presentar consejos generales.
+Precondición    Se completó el cuestionario y existen resultados por actividad.
+Postcondición   El usuario visualiza al menos una recomendación que corresponde a su
+                mayor fuente de consumo estimado.
+
+
+Requerimiento   El sistema debe validar que los valores introducidos en el cuestionario
+                sean completos, coherentes y apropiados para cada actividad antes de
+                calcular el consumo.
+Identificador   RF-04
+Prioridad de   Alta                        Nombre       Validación de los datos
+desarrollo                                               ingresados
+Entrada         Tiempo, frecuencias,        Salida       Datos aceptados o avisos
+                número de personas,                      específicos de corrección.
+                cargas de lavado y tipos
+                de equipo sanitario o
+                doméstico para riego.
+Descripción     Se deben detectar campos vacíos, textos donde se esperan números,
+                valores negativos y opciones no reconocidas. El sistema señalará el
+                campo incorrecto y no realizará cálculos con datos inválidos.
+Precondición    El usuario ha comenzado a responder el cuestionario.
+Postcondición   Solo los datos validados se envían al módulo de cálculo y los errores
+                son visibles para corregirse.
+
+
+===== PÁGINA 59 DEL PDF ORIGINAL =====
+
+Requerimiento   El sistema debe calcular el consumo estimado de agua de duchas,
+                lavado de ropa, lavado de trastes, descargas de sanitario, riego de
+                plantas / jardín, a partir de las respuestas y los coeficientes de
+                referencia definidos.
+Identificador   RF-05
+Prioridad de   Alta                         Nombre       Cálculo del consumo por
+desarrollo                                                actividad
+Entrada         Hábitos validados y          Salida       Consumo estimado en litros
+                coeficientes                              para cada una de las
+                documentados en litros                    actividades.
+                por minuto, ciclo o
+                descarga.
+Descripción     El motor de cálculo aplicará una fórmula específica a cada actividad y
+                conservará la unidad de litros. Los valores usados deben corresponder
+                al tipo de actividad o dispositivo seleccionado; el resultado se indicará
+                como estimación, no medición directa.
+Precondición    Existen respuestas válidas y un conjunto de coeficientes de referencia
+                disponible.
+Postcondición   Se obtiene un valor calculado y no negativo, expresado en litros, para
+                cada actividad incluida.
+
+
+Requerimiento   El sistema debe presentar el consumo estimado total y el desglose por
+                actividad para periodos diario, semanal y mensual.
+Identificador   RF-06
+Prioridad de   Alta                         Nombre       Visualización del consumo
+desarrollo                                                por periodo
+Entrada         Consumos calculados por Salida            Resultados en litros por día,
+                actividad, frecuencia de                  por semana y por mes con
+                uso y periodo                             desglose de actividades.
+                seleccionado.
+Descripción     Los valores se normalizan al periodo indicado utilizando las
+                frecuencias reportadas. Se mostrará el total y la contribución de
+                duchas, ropa, trastes, sanitario, riego de plantas / jardín en forma
+                comprensible, sin confundir estimaciones parciales con el consumo
+                total real del hogar.
+Precondición    Se completó exitosamente el cálculo de las actividades.
+Postcondición   El usuario puede consultar los tres periodos y verificar cuáles
+                actividades aportan más al total estimado.
+
+
+===== PÁGINA 60 DEL PDF ORIGINAL =====
+
+Requerimiento   El sistema debe comparar los resultados estimados con valores de
+                referencia documentados y mostrar una clasificación orientativa del
+                nivel de consumo.
+Identificador   RF-07
+Prioridad de   Media                        Nombre       Comparación con valores de
+desarrollo                                                referencia
+Entrada         Consumo estimado,            Salida       Clasificación orientativa y
+                número de habitantes y                    referencia empleada en la
+                referencias o rangos                      comparación.
+                definidos.
+Descripción     La página indicará si el consumo estimado se encuentra en un nivel
+                bajo, moderado o alto conforme a los rangos establecidos. Se debe
+                aclarar que la calculadora considera solamente actividades
+                seleccionadas y que el resultado no equivale a medir toda el agua
+                consumida en la vivienda.
+Precondición    Se cuenta con un resultado calculado y con rangos comparativos
+                aplicables.
+Postcondición   Se muestra la clasificación y su carácter orientativo, junto con el
+                criterio de comparación.
+
+
+Requerimiento   El sistema debe estimar los litros de agua que podrían ahorrarse al
+                aplicar una recomendación relacionada con el hábito de mayor
+                consumo.
+Identificador   RF-08
+Prioridad de   Media                        Nombre        Estimación del ahorro
+desarrollo                                                 potencial
+Entrada         Consumo base,                Salida        Ahorro potencial estimado en
+                recomendación                              litros por periodo.
+                seleccionada y cambio
+                propuesto en duración o
+                frecuencia.
+Descripción     A partir de un escenario hipotético, como reducir la duración de una
+                ducha, se calculará el consumo de esa actividad y se mostrará la
+                diferencia respecto del escenario original. Se evitarán valores de
+                ahorro negativos o superiores al consumo de referencia.
+Precondición    Existen resultados calculados y al menos una recomendación
+                cuantificable.
+Postcondición   El usuario ve un ahorro potencial asociado con una acción específica y
+                expresado en litros.
+
+
+===== PÁGINA 61 DEL PDF ORIGINAL =====
+
+Requerimiento   El sistema debe permitir modificar las respuestas del cuestionario y
+                    actualizar los resultados sin que el usuario deba capturar nuevamente
+                    todos sus datos.
+    Identificador   RF-9
+    Prioridad de   Media                       Nombre        Edición de respuestas y
+    desarrollo                                                recálculo
+    Entrada         Respuestas ya ingresadas Salida           Totales, desglose y
+                    y los campos que el                       recomendaciones
+                    usuario decida modificar.                 recalculados.
+    Descripción     El usuario podrá volver al cuestionario, ajustar uno o más hábitos y
+                    solicitar una nueva estimación. El sistema conservará las respuestas
+                    restantes durante esa interacción y reemplazará los resultados
+                    anteriores para evitar confusiones.
+    Precondición    Existe un cuestionario previamente completado en la sesión actual.
+    Postcondición   Se presentan resultados coherentes con las respuestas actualizadas, sin
+                    duplicar el cálculo anterior.
+
+
+
+
+    Requerimiento   El sistema debe permitir a los usuarios registrados iniciar sesión
+                    mediante su correo electrónico y contraseña.
+    Identificador   RF-10
+    Prioridad de   Alta                        Nombre        Inicio de sesión
+    desarrollo
+    Entrada         Correo electrónico y        Salida        Acceso a la cuenta o mensaje
+                    contraseña.                               de error
+
+    Descripción     El sistema valida las credenciales contra los datos registrados y, si son
+                    correctas, inicia la sesión del usuario. Ante credenciales incorrectas,
+                    muestra un mensaje de error que no revela cuál de los dos datos falló.
+    Precondición    El usuario cuenta con una cuenta registrada y accede al formulario de
+                    inicio de sesión.
+    Postcondición   La sesión queda iniciada y el usuario accede a las funciones de usuario
+                    registrado o se informa el motivo por el que no pudo ingresar.
+
+
+===== PÁGINA 62 DEL PDF ORIGINAL =====
+
+Requerimiento   El sistema debe permitir al usuario registrado cerrar su sesión de forma
+                    segura.
+
+    Identificador   RF-11
+    Prioridad de   media                          Nombre          Cierre de sesión
+    desarrollo
+    Entrada         Solicitud de cierre de         Salida          Sesión finalizada y regreso a
+                    sesión                                         la pantalla inicial.
+
+    Descripción     Al solicitar el cierre de sesión, el sistema invalida la sesión activa para que
+                    no pueda reutilizarse. El usuario conserva acceso a las funciones
+                    disponibles para visitantes, como responder el cuestionario y obtener una
+                    estimación.
+
+    Precondición    El usuario tiene una sesión iniciada.
+    Postcondición   La sesión queda invalidada y las funciones de usuario registrado no
+                    están disponibles hasta un nuevo inicio de sesión.
+
+
+
+
+    Requerimiento   El sistema debe permitir al usuario registrado guardar sus estimaciones de
+                    consumo y consultarlas posteriormente.
+
+    Identificador   RF-12
+    Prioridad de   Alta                           Nombre          Historial de estimaciones
+    desarrollo
+    Entrada         Estimación calculada y         Salida          Confirmación de guardado y
+                    solicitud de guardado o                        lista de estimaciones con su
+                    de consulta                                    fecha.
+    Descripción     Al obtener un resultado, el usuario con sesión iniciada puede guardarlo en su
+                    cuenta junto con sus respuestas, los totales por periodo y la fecha. En el
+                    historial puede consultar sus estimaciones anteriores, ordenadas por fecha,
+                    y seleccionar una para revisarla o modificarla (RF-09). Cada usuario solo
+                    puede ver sus propias estimaciones.
+
+    Precondición    El usuario tiene sesión iniciada y existe al menos una estimación calculada
+                    (para guardar) o guardada (para consultar).
+
+    Postcondición   La estimación queda almacenada y asociada a la cuenta del usuario, o se
+                    muestran las estimaciones guardadas de ese usuario.
+
+
+===== PÁGINA 63 DEL PDF ORIGINAL =====
+
+Requerimientos no funcionales
+
+
+      Requerimiento     La interfaz debe ser intuitiva, moderna y visualmente clara para
+                        facilitar la interpretación del consumo.
+
+      Identificador     RNF-01
+
+      Prioridad de     Alta                         Nombre       Interfaz de Usuario y
+      desarrollo                                                  Apariencia (Look & Feel)
+
+      Entrada           Cuestionario, información Salida          Interfaz comprensible y
+                        de resultados y acciones                  resultados fácilmente
+                        visibles en pantalla.                     interpretables.
+
+      Descripción       La navegación, etiquetas, unidades y mensajes deben utilizar palabras
+                        claras, agrupar actividades por categoría y distinguir visualmente los
+                        resultados de las recomendaciones. Se verificará mediante tareas de
+                        prueba con usuarios.
+
+      Precondición      Existe una versión navegable de las pantallas principales.
+
+      Postcondición     El usuario identifica cómo llenar el cuestionario y dónde consultar los
+                        litros estimados sin instrucciones adicionales.
+
+
+
+
+      Requerimiento     El sistema debe garantizar la protección de las credenciales de los
+                        usuarios (mecanismos seguros de autenticación y cifrado de
+                        contraseñas).
+
+      Identificador     RNF-02
+
+      Prioridad de     Alta                        Nombre        Seguridad de Cuentas
+      desarrollo
+
+      Entrada           Datos de autenticación, en Salida         Autenticación protegida y
+                        caso de habilitar cuentas.                credenciales resguardadas.
+
+      Descripción       En caso de implementarse registro, se utilizarán conexiones cifradas
+                        (HTTPS) y almacenamiento de contraseñas mediante funciones de
+                        hash especializadas, no en texto plano. Los mensajes de error no deben
+                        revelar contraseñas ni datos sensibles.
+
+      Precondición      Se decidió implementar cuentas y existen mecanismos de
+                        autenticación.
+
+      Postcondición     Las credenciales no se exponen en el almacenamiento ni en el
+                        intercambio con el sistema.
+
+
+===== PÁGINA 64 DEL PDF ORIGINAL =====
+
+Requerimiento   El procesamiento y cálculo del consumo diario/semanal debe realizarse
+                de forma rápida y eficiente, ofreciendo tiempos de respuesta mínimos
+                al usuario.
+
+Identificador   RNF-03
+
+Prioridad de   Alta                        Nombre        Desempeño y velocidad de
+desarrollo                                                respuesta
+
+Entrada         Cuestionario completo y     Salida        Resultados mostrados sin
+                solicitud de cálculo.                     demoras perceptibles.
+
+Descripción     Para el conjunto de actividades definido y con coeficientes disponibles
+                localmente, la generación y visualización de resultados deberá
+                completarse en no más de dos segundos en una prueba de referencia
+                con un navegador de escritorio actual.
+
+Precondición    La aplicación está abierta, la información es válida y el entorno de
+                prueba funciona normalmente.
+
+Postcondición   La respuesta satisface el objetivo de tiempo establecido para la
+                operación de cálculo.
+
+
+
+
+Requerimiento   La aplicación debe funcionar correctamente en navegadores web de
+                uso común sin requerir configuraciones o extensiones adicionales.
+Identificador   RNF-04
+Prioridad de   Alta                        Nombre       Compatibilidad entre
+desarrollo                                               navegadores
+Entrada         Acceso desde Chrome,        Salida       Cuestionario, cálculos y
+                Firefox, Edge y Safari en                resultados con
+                versiones vigentes.                      funcionamiento equivalente.
+Descripción     Las funciones esenciales deberán probarse en las versiones estables
+                vigentes de Chrome, Firefox y Edge, así como Safari cuando exista
+                disponibilidad del entorno de prueba. No deben existir errores críticos
+                que impidan completar el flujo.
+Precondición    La versión del sistema está desplegada en un entorno de pruebas.
+Postcondición   El flujo de captura, cálculo y visualización se completa en los
+                navegadores verificados.
+
+
+===== PÁGINA 65 DEL PDF ORIGINAL =====
+
+Requerimiento   La interfaz debe adaptarse a teléfonos, tabletas y computadoras
+                manteniendo legibles los formularios y resultados.
+Identificador   RNF-05
+Prioridad de   Alta                        Nombre        Diseño adaptable a distintas pantallas
+desarrollo
+Entrada         Pantallas y tamaños de      Salida        Contenido ajustado y controles
+                                                          accesibles sin desplazamiento horizontal
+                ventana desde 360 hasta
+                                                          innecesario.
+                1440 píxeles de ancho.
+Descripción     Se utilizará diseño responsivo para reorganizar preguntas, botones,
+                tablas y resultados. En el ancho móvil de referencia de 360 px no
+                deben cortarse textos, campos ni acciones principales.
+Precondición    La aplicación tiene un diseño de interfaz disponible.
+Postcondición   Los usuarios pueden ingresar datos y consultar resultados en formatos
+                móvil y escritorio.
+
+
+
+
+Requerimiento   Las operaciones de estimación deben ser reproducibles y consistentes
+                con las fórmulas, unidades y coeficientes documentados del proyecto.
+Identificador   RNF-06
+Prioridad de   Alta                        Nombre       Exactitud y consistencia de
+desarrollo                                               los cálculos
+Entrada         Conjunto de casos de        Salida       Resultados en litros correctos
+                prueba con datos y                       y sin contradicciones entre
+                resultados esperados.                    periodos.
+Descripción     Las fórmulas de las actividades, las conversiones de frecuencia y los
+                cálculos de ahorro se comprobarán con casos límite y casos
+                representativos. Todos los casos críticos definidos para el motor de
+                cálculo deberán pasar antes de la entrega.
+Precondición    Están disponibles las fórmulas y los coeficientes de referencia
+                validados.
+Postcondición   La versión entregada supera el conjunto de pruebas críticas del cálculo
+                sin discrepancias conocidas.
+
+
+===== PÁGINA 66 DEL PDF ORIGINAL =====
+
+Requerimiento   Los formularios deben impedir que se procesen valores inválidos o
+                contenido potencialmente malicioso y deben proteger la información
+                ingresada.
+Identificador   RNF-07
+Prioridad de   Alta                        Nombre        Validación y protección de
+desarrollo                                                entradas
+Entrada         Datos introducidos en los Salida          Valores validados y mensajes
+                campos del cuestionario y,                seguros ante errores.
+                si existe, del registro.
+Descripción     Se impondrán tipos, límites razonables y listas de opciones válidas; los
+                textos que se muestren en pantalla se tratarán como datos, no como
+                código ejecutable. No se incluirán contraseñas o claves de servicios
+                externos en scripts públicos.
+Precondición    Los formularios y el motor de validación están implementados.
+Postcondición   No se calculan valores inválidos ni se ejecuta contenido introducido
+                como texto por el usuario.
+
+
+
+
+Requerimiento   La aplicación debe ser desplegable en un servicio de hospedaje web
+                alternativo sin modificar su lógica principal de cálculo.
+Identificador   RNF-08
+Prioridad de   Media                       Nombre        Portabilidad y disponibilidad del
+desarrollo                                                despliegue
+
+Entrada         Código fuente, recursos     Salida        Aplicación publicada y operativa en un
+                                                          proveedor compatible.
+                web y configuración
+                documentada de
+                publicación.
+Descripción     Se limitarán las dependencias obligatorias del proveedor de hospedaje
+                y se documentarán los pasos de publicación. En una prueba de
+                contingencia deberá poderse desplegar una copia en una plataforma
+                compatible utilizando el mismo código fuente.
+Precondición    Existe una versión estable y los recursos necesarios para publicarla.
+Postcondición   El sistema puede restablecerse desde el repositorio en un alojamiento
+                compatible si el proveedor principal deja de estar disponible.
+
+
+===== PÁGINA 67 DEL PDF ORIGINAL =====
+
+Requerimiento   Si se incorpora almacenamiento persistente, los datos registrados
+                deben conservar su integridad y contar con un mecanismo verificable
+                de recuperación.
+Identificador   RNF-09
+Prioridad de   Media                       Nombre       Integridad y recuperación de
+desarrollo                                               datos persistentes
+Entrada         Registros de usuario o      Salida       Datos recuperables y sin
+                consumo y copias de                      alteraciones no autorizadas.
+                respaldo, si existe base de
+                datos.
+Descripción     La persistencia, de implementarse, deberá incluir restricciones de
+                integridad, respaldos periódicos y una restauración de prueba antes de
+                producción. Este requisito no obliga a agregar una base de datos a la
+                calculadora sin registro planteada en el Milestone.
+Precondición    Se ha aprobado el uso de una base de datos o un medio de persistencia.
+Postcondición   Es posible recuperar información válida a partir de un respaldo
+                comprobado cuando exista persistencia.
+
+
+Requerimiento   El código debe organizarse en módulos comprensibles y documentados
+                que permitan ajustar coeficientes, interfaz y reglas de cálculo sin
+                rehacer toda la aplicación.
+Identificador   RNF-10
+Prioridad de   Media                       Nombre       Mantenibilidad y
+desarrollo                                               documentación técnica
+Entrada         Código fuente, fórmulas,    Salida       Módulos identificables y guía
+                coeficientes y                           de modificación o despliegue.
+                documentación de
+                instalación.
+Descripción     Se separarán captura, validación, cálculo, comparación y presentación.
+                Se documentarán las variables, unidades, referencias y pasos de
+                ejecución, y se revisará que los cambios de un módulo no afecten
+                indebidamente los demás.
+Precondición    El equipo cuenta con el repositorio y las decisiones técnicas
+                principales.
+Postcondición   Otro integrante puede localizar y modificar un componente siguiendo
+                la documentación sin alterar el resto del sistema.

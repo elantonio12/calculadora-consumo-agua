@@ -45,6 +45,7 @@ export default function App() {
   const duenoEdicion = useRef(null);
   const [estadoGuardado, setEstadoGuardado] = useState(SIN_GUARDAR);
   const [tabAuth, setTabAuth] = useState('registro');
+  const [errorSalida, setErrorSalida] = useState('');
   const [historial, setHistorial] = useState([]);
   const [cargandoH, setCargandoH] = useState(false);
   const [errorH, setErrorH] = useState('');
@@ -99,11 +100,18 @@ export default function App() {
     ir(resultado ? 'resultados' : 'calculadora');
   }
   async function onSalir() {
-    try { await api.logout(); } catch { /* si falla, igual se limpia la vista */ }
+    setErrorSalida('');
+    try {
+      await api.logout();
+    } catch {
+      setErrorSalida('No pudimos confirmar el cierre de sesión. Vuelve a intentarlo.');
+      return;
+    }
     operacion.current++;
     abrirDetalle.current++;
     setUsuario(null); setHistorial([]); setEstadoGuardado(SIN_GUARDAR);
     setIdEdicion(null); setResultado(null); setFormResultado(null); setCalculando(false);
+    setPaso(0); setErrores({});
     duenoEdicion.current = null;
     claveGuardado.current = null;
     setForm(cat ? conDefaults(formInicial(), cat) : formInicial());
@@ -229,7 +237,10 @@ export default function App() {
     <div className="app">
       <a href="#contenido" className="salto">Saltar al contenido</a>
       <Header ruta={ruta} usuario={usuario || null} onLogin={abrirLogin} onSalir={onSalir} />
-      <main id="contenido" className="principal" tabIndex={-1}>{contenido}</main>
+      <main id="contenido" className="principal" tabIndex={-1}>
+        {errorSalida && <p className="aviso aviso--error" role="alert">{errorSalida}</p>}
+        {contenido}
+      </main>
       <footer className="pie">hyrax · Proyecto de Ingeniería de Software · ESCOM · Equipo 4</footer>
     </div>
   );

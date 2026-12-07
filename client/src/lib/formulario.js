@@ -71,7 +71,7 @@ export function validarPaso(clave, f, cat) {
     const op = cat.riego.find((o) => String(o.id) === String(f.riego.metodo));
     if (!op) e['riego.metodo'] = 'Elige un método';
     else if (op.pide_volumen) rango('riego.volumen', f.riego.volumen, 0.01, 2000, 'los litros que usas por riego');
-    else rango('riego.duracion', f.riego.duracion, 0, 1440, 'la duración de cada riego');
+    else if (op.unidad !== 'L/uso') rango('riego.duracion', f.riego.duracion, 0, 1440, 'la duración de cada riego');
   }
   return e;
 }
@@ -81,7 +81,8 @@ export function aApi(f, cat) {
   const opcion = (lista, id) => lista.find((o) => o.id === v(id));
   const doble = opcion(cat.sanitarios, f.sanitario.tipo)?.doble_descarga;
   const tarja = opcion(cat.trastes, f.trastes.metodo)?.pide_volumen;
-  const cubeta = opcion(cat.riego, f.riego.metodo)?.pide_volumen;
+  const riego = opcion(cat.riego, f.riego.metodo);
+  const cubeta = riego?.pide_volumen;
   return {
     num_personas: v(f.personas), criterio: f.criterio ?? 'medio',
     respuestas: {
@@ -89,21 +90,21 @@ export function aApi(f, cat) {
       lavado_ropa: { id_tipo_lavadora: v(f.ropa.tipo), cargas_semana: v(f.ropa.cargas) },
       lavado_trastes: { id_metodo_trastes: v(f.trastes.metodo), frecuencia_diaria: v(f.trastes.veces), volumen_usuario_l: tarja ? v(f.trastes.volumen) : null },
       sanitario: { id_tipo_sanitario: v(f.sanitario.tipo), ...(doble ? { descargas_reducidas_dia: v(f.sanitario.reducidas), descargas_completas_dia: v(f.sanitario.completas) } : { descargas_dia: v(f.sanitario.descargas) }) },
-      riego: { id_metodo_riego: v(f.riego.metodo), frecuencia_semanal: v(f.riego.veces), duracion_min: cubeta ? null : v(f.riego.duracion), volumen_usuario_l: cubeta ? v(f.riego.volumen) : null },
+      riego: { id_metodo_riego: v(f.riego.metodo), frecuencia_semanal: v(f.riego.veces), duracion_min: cubeta || riego?.unidad === 'L/uso' ? null : v(f.riego.duracion), volumen_usuario_l: cubeta ? v(f.riego.volumen) : null },
     },
   };
 }
 
 export function deApi(d) {
   const s = (v) => (v == null ? '' : String(v));
-  const r = d.respuestas;
+  const { ducha, lavado_ropa: ropa, lavado_trastes: trastes, sanitario, riego } = d.respuestas ?? {};
   return {
     personas: s(d.num_personas), criterio: d.criterio ?? 'medio',
-    ducha: { regadera: s(r.ducha.id_tipo_regadera), frecuencia: s(r.ducha.frecuencia_semanal), duracion: s(r.ducha.duracion_min) },
-    ropa: { tipo: s(r.lavado_ropa.id_tipo_lavadora), cargas: s(r.lavado_ropa.cargas_semana) },
-    trastes: { metodo: s(r.lavado_trastes.id_metodo_trastes), veces: s(r.lavado_trastes.frecuencia_diaria), volumen: s(r.lavado_trastes.volumen_usuario_l) },
-    sanitario: { tipo: s(r.sanitario.id_tipo_sanitario), descargas: s(r.sanitario.descargas_dia), reducidas: s(r.sanitario.descargas_reducidas_dia), completas: s(r.sanitario.descargas_completas_dia) },
-    riego: { metodo: s(r.riego.id_metodo_riego), veces: s(r.riego.frecuencia_semanal), duracion: s(r.riego.duracion_min), volumen: s(r.riego.volumen_usuario_l) },
+    ducha: { regadera: s(ducha?.id_tipo_regadera), frecuencia: s(ducha?.frecuencia_semanal), duracion: s(ducha?.duracion_min) },
+    ropa: { tipo: s(ropa?.id_tipo_lavadora), cargas: s(ropa?.cargas_semana) },
+    trastes: { metodo: s(trastes?.id_metodo_trastes), veces: s(trastes?.frecuencia_diaria), volumen: s(trastes?.volumen_usuario_l) },
+    sanitario: { tipo: s(sanitario?.id_tipo_sanitario), descargas: s(sanitario?.descargas_dia), reducidas: s(sanitario?.descargas_reducidas_dia), completas: s(sanitario?.descargas_completas_dia) },
+    riego: { metodo: s(riego?.id_metodo_riego), veces: s(riego?.frecuencia_semanal), duracion: s(riego?.duracion_min), volumen: s(riego?.volumen_usuario_l) },
   };
 }
 

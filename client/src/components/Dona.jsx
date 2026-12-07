@@ -22,7 +22,8 @@ export default function Dona({ porcentajes, centro, subcentro }) {
         acumulado += pct;
         return seg;
       })}
-      <text x="21" y="21.5" textAnchor="middle" className="dona__valor">{centro}</text>
+      <text x="21" y="21.5" textAnchor="middle" className="dona__valor"
+        textLength={centro.length > 6 ? 25 : undefined} lengthAdjust="spacingAndGlyphs">{centro}</text>
       <text x="21" y="26.5" textAnchor="middle" className="dona__sub">{subcentro}</text>
     </svg>
   );

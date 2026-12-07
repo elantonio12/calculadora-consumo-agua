@@ -16,7 +16,7 @@ beforeAll(async () => {
   cat = (await request(app).get('/api/catalogos')).body;
   cookie = cookieDe(await request(app).post('/api/auth/registro').send({ nombre: 'A', correo: 'a@x.com', contrasena: 'clave-segura-1' }));
   cookie2 = cookieDe(await request(app).post('/api/auth/registro').send({ nombre: 'B', correo: 'b@x.com', contrasena: 'clave-segura-1' }));
-});
+}, 20000);
 afterAll(() => pg.close());
 
 const cuerpo = () => ({
@@ -117,9 +117,13 @@ describe('motor definitivo', () => {
   });
 
   test('ignora totales manipulados, conserva el identificador y protege la edición', async () => {
-    const datos = { ...cuerpo(), litros_dia: -70, actividad_mayor: 'falsa', nivel: 'falso' };
+    const datos = {
+      ...cuerpo(), litros_dia: -70, litros_semana: 0, litros_mes: 0, por_persona: 0,
+      actividad_mayor: 'falsa', nivel: 'falso', resultado: { litros_dia: 0 }, periodos: { dia: { total: 0 } },
+    };
     const creada = await crear(datos);
     expect(creada.status).toBe(201);
+    expect(creada.body.resultado).toEqual((await calcular(datos)).body);
     expect(creada.body.resultado.litros_dia).toBeGreaterThan(0);
     expect(creada.body.resultado.actividad_mayor).not.toBe('falsa');
     expect(creada.body.resultado.nivel).not.toBe('falso');
@@ -183,6 +187,22 @@ describe('motor definitivo', () => {
       log.mockRestore();
       await pg.exec('ALTER TABLE riego DROP CONSTRAINT fallo_prueba');
     }
+  });
+
+  test('calcula y guarda un método de riego con coeficiente por uso', async () => {
+    const { rows: [metodo] } = await pg.query(`
+      INSERT INTO metodo_riego (nombre, uso, unidad, litros_min, litros_max, fuente)
+      VALUES ('Método de prueba por uso', 'jardin', 'L/uso', 12, 18, 'Fixture de integración')
+      RETURNING id_metodo_riego
+    `);
+    const datos = cuerpo();
+    datos.respuestas.riego = { ...metodo, frecuencia_semanal: 7 };
+    const guardada = await crear(datos);
+    expect(guardada.status).toBe(201);
+    expect(guardada.body.resultado.porActividad.riego).toBe(15);
+    expect((await detalle(guardada.body.id_estimacion)).body.respuestas.riego.duracion_min).toBe(0);
+    datos.respuestas.riego.duracion_min = 3;
+    expect((await calcular(datos)).status).toBe(400);
   });
 
   test('rechaza entradas incoherentes y métodos sin coeficiente', async () => {

@@ -136,12 +136,12 @@ button { cursor: pointer; }
 .tarjeta-paso__nav { display: flex; gap: 10px; margin-left: auto; }
 
 /* ===== Resultados ===== */
-.resultados { display: grid; grid-template-columns: 1.15fr 0.85fr; gap: 16px; }
+.resultados { display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, 0.85fr); gap: 16px; }
 .segmentos { display: inline-flex; background: var(--fondo); border-radius: 999px; padding: 3px; }
 .segmentos button { border: 0; background: transparent; padding: 5px 12px; border-radius: 999px; font-size: 11.5px; font-weight: 600; color: var(--suave); }
 .segmentos button.is-activo { background: #fff; color: var(--teal); box-shadow: 0 1px 6px rgba(15, 61, 62, 0.12); }
 .cifra { margin-top: 14px; }
-.cifra strong { font-family: var(--titulos); font-weight: 800; font-size: 52px; color: var(--tinta); letter-spacing: -0.04em; line-height: 1; }
+.cifra strong { font-family: var(--titulos); font-weight: 800; font-size: clamp(28px, 8vw, 52px); color: var(--tinta); letter-spacing: -0.04em; line-height: 1; overflow-wrap: anywhere; }
 .cifra span { color: var(--suave); font-size: 15px; }
 .cifra__sub { color: var(--suave); font-size: 12.5px; margin-top: 4px; }
 .nivel { margin-top: 18px; border-radius: 14px; padding: 14px 16px; }
@@ -219,7 +219,7 @@ button { cursor: pointer; }
 /* ===== Responsive (360 a 1440 px) ===== */
 @media (max-width: 860px) {
   .inicio { grid-template-columns: 1fr; gap: 28px; }
-  .resultados, .simulador { grid-template-columns: 1fr; }
+  .resultados, .simulador { grid-template-columns: minmax(0, 1fr); }
   .recs { grid-template-columns: 1fr 1fr; }
   .nav { order: 3; width: 100%; margin: 0; overflow-x: auto; justify-content: flex-start; }
   .header__acciones { margin-left: auto; }

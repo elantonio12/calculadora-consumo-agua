@@ -40,7 +40,7 @@ export default function Resultados({ resultado, usuario, estadoGuardado, onGuard
         <div>
           <span className="insignia insignia--clara"><Icon nombre="check" tam={13} /> ESTIMACIÓN COMPLETA</span>
           <h1 className="pagina__titulo pagina__titulo--izq">Tu huella hídrica</h1>
-          <p className="pagina__sub">Una fotografía de cómo usa el agua tu hogar.</p>
+          <p className="pagina__sub">La estimación abarca solo las cinco actividades del cuestionario. El consumo real total de la vivienda puede ser distinto.</p>
         </div>
         <button type="button" className="btn btn--contorno btn--chico" onClick={onRecalcular}><Icon nombre="refrescar" tam={14} /> {editando ? 'Editar respuestas' : 'Recalcular'}</button>
       </div>

@@ -30,7 +30,7 @@ async function calcularSolicitud(db, b) {
   }
   if ((tra && !tra.pide_volumen && f.trastes.volumen != null) ||
       (rie && !rie.pide_volumen && f.riego.volumen != null) ||
-      (rie?.pide_volumen && f.riego.duracion != null && f.riego.duracion !== 0)) {
+      ((rie?.pide_volumen || rie?.unidad === 'L/uso') && f.riego.duracion != null && f.riego.duracion !== 0)) {
     throw new EntradaInvalida('El volumen o la duración no corresponde al método elegido');
   }
   return { f, resultado: calcular(f, cat), cat };

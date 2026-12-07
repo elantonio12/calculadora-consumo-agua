@@ -95,6 +95,16 @@ describe('login, me y logout', () => {
   });
 });
 
+test('la cookie de producción exige HTTPS y no está disponible a JavaScript', async () => {
+  const prod = crearApp({ db, isProd: true, sessionSecret: 'secreto-de-prueba' });
+  const res = await request(prod).post('/api/auth/registro')
+    .send({ nombre: 'Producción', correo: 'produccion@example.test', contrasena: 'clave-de-prueba' });
+  expect(res.status).toBe(201);
+  expect(cookieDe(res)).toMatch(/; Secure(?:;|$)/);
+  expect(cookieDe(res)).toMatch(/; HttpOnly(?:;|$)/);
+  expect(cookieDe(res)).toMatch(/; SameSite=Lax(?:;|$)/);
+});
+
 test('rutas /api desconocidas responden JSON 404', async () => {
   const res = await request(app).get('/api/no-existe');
   expect(res.status).toBe(404);

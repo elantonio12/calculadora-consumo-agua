@@ -153,6 +153,14 @@ test('rechaza coeficientes nulos, respuestas inválidas y opciones ausentes', ()
   assert.throws(() => calcular({ ...form(), trastes: { metodo: 2, veces: 1, volumen: '' } }, cat), /Volumen/);
 });
 
+test('el riego con coeficiente por uso no se multiplica por minutos', () => {
+  const f = form();
+  const riego = [{ id: 1, unidad: 'L/uso', litros_min: 12, litros_max: 18 }];
+  f.riego.duracion = '';
+  const r = calcular(f, { ...cat, riego });
+  assert.deepEqual(r.periodos.dia.porActividad.riego, { minimo: 12, medio: 15, maximo: 18 });
+});
+
 test('las recomendaciones de doble descarga solo cuentan las descargas completas', () => {
   const f = form();
   f.sanitario = { tipo: '9', reducidas: '4', completas: '1' };

@@ -10,14 +10,15 @@ async function guardarRespuestas(tx, id, f, cat) {
   const d = f.ducha, l = f.ropa, t = f.trastes, s = f.sanitario, g = f.riego;
   const doble = cat.sanitarios.find((o) => o.id === s.tipo).doble_descarga;
   const tarja = cat.trastes.find((o) => o.id === t.metodo).pide_volumen;
-  const cubeta = cat.riego.find((o) => o.id === g.metodo).pide_volumen;
+  const metodoRiego = cat.riego.find((o) => o.id === g.metodo);
+  const cubeta = metodoRiego.pide_volumen;
   const respuestas = [
     ['ducha', { id_tipo_regadera: d.regadera, frecuencia_semanal: d.frecuencia, duracion_min: d.duracion }],
     ['lavado_ropa', { id_tipo_lavadora: l.tipo, cargas_semana: l.cargas }],
     ['lavado_trastes', { id_metodo_trastes: t.metodo, frecuencia_diaria: t.veces, volumen_usuario_l: tarja ? t.volumen : null }],
     ['descarga_sanitario', { id_tipo_sanitario: s.tipo, descargas_dia: doble ? s.reducidas + s.completas : s.descargas,
       descargas_reducidas_dia: doble ? s.reducidas : null, descargas_completas_dia: doble ? s.completas : null }],
-    ['riego', { id_metodo_riego: g.metodo, frecuencia_semanal: g.veces, duracion_min: cubeta ? 0 : g.duracion,
+    ['riego', { id_metodo_riego: g.metodo, frecuencia_semanal: g.veces, duracion_min: cubeta || metodoRiego.unidad === 'L/uso' ? 0 : g.duracion,
       volumen_usuario_l: cubeta ? g.volumen : null }],
   ];
   for (const [tabla, datos] of respuestas) {
@@ -114,9 +115,11 @@ module.exports = function crearRutasEstimaciones({ db, sessionSecret }) {
                   'riego', to_jsonb(g) - 'id_riego' - 'id_estimacion'
                 ) AS respuestas
            FROM estimaciones e
-           JOIN ducha d USING (id_estimacion) JOIN lavado_ropa l USING (id_estimacion)
-           JOIN lavado_trastes t USING (id_estimacion) JOIN descarga_sanitario s USING (id_estimacion)
-           JOIN riego g USING (id_estimacion)
+           LEFT JOIN ducha d USING (id_estimacion)
+           LEFT JOIN lavado_ropa l USING (id_estimacion)
+           LEFT JOIN lavado_trastes t USING (id_estimacion)
+           LEFT JOIN descarga_sanitario s USING (id_estimacion)
+           LEFT JOIN riego g USING (id_estimacion)
           WHERE e.id_estimacion = $1 AND e.id_usuario = $2`,
         [req.params.id, req.usuario.id_usuario]
       );

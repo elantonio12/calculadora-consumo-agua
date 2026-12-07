@@ -5,6 +5,14 @@ import { fmt } from '../lib/formulario.js';
 
 const ICONO = { ducha: 'ducha', lavado_ropa: 'lavadora', lavado_trastes: 'trastes', sanitario: 'sanitario', riego: 'jardin' };
 
+const ACCIONES = {
+  ducha: 'Prueba acortar la duración de cada ducha.',
+  lavado_ropa: 'Agrupa prendas en cargas completas para reducir los ciclos de lavadora.',
+  lavado_trastes: 'Agrupa los trastes en menos lavados al día.',
+  sanitario: 'Evita descargas innecesarias, como las que se hacen para tirar residuos.',
+  riego: 'Reduce la frecuencia de riego cuando el suelo siga húmedo.',
+};
+
 const f1 = (x) => Number(x).toLocaleString('es-MX', { maximumFractionDigits: 1 });
 const litros = (x) => Math.round(x).toLocaleString('es-MX');
 
@@ -105,6 +113,7 @@ export default function Recomendaciones({ cat, resultado, form }) {
 
   const mayor = resultado.actividad_mayor;
   const { conCifra, sinCifra } = recomendacionesPersonalizadas(form, cat, resultado);
+  const consejoMayor = [...conCifra, ...sinCifra].find((r) => r.actividad === mayor);
 
   return (
     <section className="pagina pagina--ancha">
@@ -119,7 +128,7 @@ export default function Recomendaciones({ cat, resultado, form }) {
           <div>
             <span className="oportunidad__etiqueta">Tu mayor oportunidad</span>
             <h2 className="oportunidad__titulo">{NOMBRES[mayor]} representa el mayor consumo</h2>
-            <p className="oportunidad__texto">Con ajustes pequeños en esta actividad podrías notar la mayor diferencia sin cambiar drásticamente tu rutina.</p>
+            <p className="oportunidad__texto">{consejoMayor?.texto ?? ACCIONES[mayor]}</p>
           </div>
           <div className="oportunidad__cifra"><strong>{Math.round(resultado.porcentajes[mayor])}%</strong><span>de tu consumo diario</span></div>
         </div>
@@ -129,7 +138,7 @@ export default function Recomendaciones({ cat, resultado, form }) {
       {conCifra.length ? (
         <div className="recs">{conCifra.map((r, i) => <Tarjeta key={r.id} r={r} destacada={i === 0} />)}</div>
       ) : (
-        <p className="nota-pie nota-pie--izq">Con lo que elegiste no encontramos cambios con ahorro medido: ya usas opciones eficientes.</p>
+        <p className="nota-pie nota-pie--izq">Las fuentes disponibles para tus opciones no dan una cifra de ahorro aplicable.</p>
       )}
 
       {mayor && <Simulador key={mayor + JSON.stringify(form)} mayor={mayor} form={form} resultado={resultado} cat={cat} />}

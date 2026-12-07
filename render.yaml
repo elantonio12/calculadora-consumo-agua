@@ -3,6 +3,7 @@ services:
     name: calculadora-consumo-agua
     runtime: node
     plan: free
+    # Ejecutar desde la raíz del repositorio para incluir client/, server/ y shared/.
     buildCommand: npm run build
     startCommand: npm start
     healthCheckPath: /api/ping

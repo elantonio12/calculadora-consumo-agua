@@ -8,11 +8,11 @@ Página web que estima el consumo doméstico de agua (litros por día, semana y 
 
 | Capa | Tecnología |
 |---|---|
-| Frontend | React + Vite, Bootstrap, Chart.js |
+| Frontend | React, Vite y Chart.js |
 | Backend | Node.js + Express |
 | Base de datos | PostgreSQL (Neon) |
 | Seguridad | bcrypt |
-| Pruebas | Jest |
+| Pruebas | Node.js Test Runner, Jest, Supertest y PGlite |
 | Despliegue | Render |
 
 ## Estructura
@@ -61,4 +61,8 @@ Scrum con sprints cortos. Prioridad alta: RF-01 a RF-06, RF-10 y RF-12. Priorida
 
 ## Documentos
 
-El reporte completo (Segundo Milestone) incluye requerimientos, riesgos, estimación COCOMO, diagramas y arquitectura.
+- [Manual de usuario](docs/MANUAL_USUARIO.md)
+- [Manual técnico](docs/MANUAL_TECNICO.md)
+- [Matriz de pruebas](docs/MATRIZ_PRUEBAS.md)
+- [Planeación](docs/PLANEACION.md)
+- [Requerimientos del Segundo Milestone](docs/Hyrax_Milestone2_Requerimientos.txt)

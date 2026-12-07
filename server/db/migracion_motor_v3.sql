@@ -1,4 +1,5 @@
 -- Aplicar después de migracion_recomendaciones_v2.sql.
+-- Ejecutar como un solo script. Los cambios de esquema adquieren bloqueos de tabla.
 BEGIN;
 
 ALTER TABLE tipo_sanitario
@@ -23,10 +24,21 @@ ALTER TABLE descarga_sanitario
   );
 
 -- Las filas anteriores conservan sus totales y quedan con criterio y resultado nulos.
+DO $motor$
+DECLARE
+  columna TEXT;
+BEGIN
+  FOR columna IN
+    SELECT attname FROM pg_attribute
+     WHERE attrelid = 'estimaciones'::regclass AND NOT attisdropped
+       AND attname IN ('litros_dia', 'litros_semana', 'litros_mes')
+       AND format_type(atttypid, atttypmod) = 'numeric(10,2)'
+  LOOP
+    EXECUTE format('ALTER TABLE estimaciones ALTER COLUMN %I TYPE NUMERIC(14,2)', columna);
+  END LOOP;
+END $motor$;
+
 ALTER TABLE estimaciones
-  ALTER COLUMN litros_dia TYPE NUMERIC(14,2),
-  ALTER COLUMN litros_semana TYPE NUMERIC(14,2),
-  ALTER COLUMN litros_mes TYPE NUMERIC(14,2),
   ADD COLUMN IF NOT EXISTS criterio TEXT CHECK (criterio IN ('minimo', 'medio', 'maximo')),
   ADD COLUMN IF NOT EXISTS resultado JSONB,
   ADD COLUMN IF NOT EXISTS clave_guardado UUID;
