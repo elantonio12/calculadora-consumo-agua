@@ -232,6 +232,18 @@ export default function App() {
     }
   }
 
+  async function onEliminar(id) {
+    try {
+      await api.eliminar(id);
+      setHistorial((h) => h.filter((x) => x.id_estimacion !== id));
+      if (idEdicion === id) { setIdEdicion(null); setResultado(null); setEstadoGuardado(SIN_GUARDAR); }
+      setVersionUltima((v) => v + 1); // la "última configuración" puede haber cambiado
+    } catch (e) {
+      if (e.status === 401) setUsuario(null);
+      throw e;
+    }
+  }
+
   let contenido;
   if (ruta === 'inicio') {
     contenido = <Inicio usuario={usuario} tab={tabAuth} setTab={setTabAuth} onAuth={onAuth} onSalir={onSalir} />;
@@ -257,7 +269,7 @@ export default function App() {
   } else {
     contenido = <Historial cat={cat} usuario={usuario} historial={historial} cargando={cargandoH} error={errorH}
       onVer={(id) => abrirEstimacion(id, 'resultados')} onEditar={(id) => abrirEstimacion(id, 'calculadora')}
-      onNueva={() => onNueva()} onLogin={abrirLogin} />;
+      onNueva={() => onNueva()} onLogin={abrirLogin} onEliminar={onEliminar} />;
   }
 
   return (

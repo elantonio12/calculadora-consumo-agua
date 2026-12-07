@@ -323,3 +323,21 @@ describe('coeficientes documentados y mediciones propias', () => {
     expect(editada.body.resultado.periodos.semana.porActividad.riego.medio).toBeCloseTo(44);
   });
 });
+
+describe('DELETE /api/estimaciones/:id', () => {
+  test('borra solo las propias, con sus respuestas, y pide sesión', async () => {
+    const r = await request(app).post('/api/estimaciones').set('Cookie', cookie).send(cuerpo());
+    expect(r.status).toBe(201);
+    const id = r.body.id_estimacion;
+    expect((await request(app).delete(`/api/estimaciones/${id}`)).status).toBe(401);
+    expect((await request(app).delete(`/api/estimaciones/${id}`).set('Cookie', cookie2)).status).toBe(404); // ajena
+    const borrada = await request(app).delete(`/api/estimaciones/${id}`).set('Cookie', cookie);
+    expect(borrada.status).toBe(200);
+    expect((await request(app).get(`/api/estimaciones/${id}`).set('Cookie', cookie)).status).toBe(404);
+    for (const tabla of ['ducha', 'lavado_ropa', 'lavado_trastes', 'descarga_sanitario', 'riego']) {
+      expect((await pg.query(`SELECT count(*)::int n FROM ${tabla} WHERE id_estimacion = $1`, [id])).rows[0].n).toBe(0);
+    }
+    expect((await request(app).delete(`/api/estimaciones/${id}`).set('Cookie', cookie)).status).toBe(404); // ya no existe
+    expect((await request(app).delete('/api/estimaciones/abc').set('Cookie', cookie)).status).toBe(404);
+  });
+});

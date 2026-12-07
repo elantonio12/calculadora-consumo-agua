@@ -146,5 +146,19 @@ module.exports = function crearRutasEstimaciones({ db, sessionSecret }) {
       next(err);
     }
   });
+
+  // Elimina una estimación del usuario. Sus respuestas y recomendaciones se borran en cascada.
+  router.delete('/:id', async (req, res, next) => {
+    try {
+      const { rows } = await db.query(
+        'DELETE FROM estimaciones WHERE id_estimacion = $1 AND id_usuario = $2 RETURNING id_estimacion',
+        [req.params.id, req.usuario.id_usuario]
+      );
+      if (!rows.length) return noEncontrada(res);
+      res.json({ ok: true, id_estimacion: rows[0].id_estimacion });
+    } catch (err) {
+      next(err);
+    }
+  });
   return router;
 };

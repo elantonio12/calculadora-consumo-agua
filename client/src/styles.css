@@ -327,3 +327,11 @@ button { cursor: pointer; }
 .referencias-oms { margin-top: 16px; }
 .referencias-oms dl > div { margin: 8px 0; }
 .escenario__condicion { display: flex; gap: 8px; margin: 8px 0; font-size: 13px; }
+
+/* Eliminar estimación */
+.btn--eliminar { background: #fff; border-color: #f1d4d2; color: #b8423c; }
+.btn--eliminar:hover { background: #fdeceb; }
+.btn--peligro { background: #c8463f; color: #fff; }
+.btn--peligro:hover:not(:disabled) { background: #a93a34; }
+.confirmar { display: inline-flex; align-items: center; gap: 8px; flex-wrap: wrap; background: #fdeceb; border-radius: 14px; padding: 6px 10px 6px 12px; }
+.confirmar__texto { font-size: 12px; font-weight: 600; color: #8f2f2a; }
