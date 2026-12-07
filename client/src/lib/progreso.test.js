@@ -31,32 +31,17 @@ test('con una o cero estimaciones no hay cambio', () => {
 
 import { avancePorActividad, estadoMeta } from './progreso.js';
 
-const catA = {
-  regaderas: [{ id: 1, litros_min: 10, litros_max: 10 }],
-  lavadoras: [{ id: 1, litros_min: 70, litros_max: 70 }],
-  trastes: [{ id: 1, litros_min: 20, litros_max: 20 }],
-  sanitarios: [{ id: 1, litros_min: 6, litros_max: 6 }],
-  riego: [{ id: 1, unidad: 'L/min', litros_min: 10, litros_max: 10 }],
-  referencias: [],
-};
-const est = (id, fecha, dur, personas) => ({
-  id_estimacion: id, fecha, num_personas: personas,
-  respuestas: {
-    ducha: { id_tipo_regadera: 1, frecuencia_semanal: 7, duracion_min: dur },
-    lavado_ropa: { id_tipo_lavadora: 1, cargas_semana: 7 },
-    lavado_trastes: { id_metodo_trastes: 1, frecuencia_diaria: 1, volumen_usuario_l: null },
-    sanitario: { id_tipo_sanitario: 1, descargas_dia: 5 },
-    riego: { id_metodo_riego: 1, frecuencia_semanal: 0, duracion_min: 10, volumen_usuario_l: null },
-  },
-});
-
-test('avance por actividad en L por persona al día', () => {
-  const a = avancePorActividad([est(1, '2026-11-01', 10, 2), est(2, '2026-12-01', 5, 2)], catA);
-  assert.deepEqual(a.ducha.puntos.map((p) => p.valor), [100, 50]); // 7 x 10 min x 10 L / 7 por persona
-  assert.equal(Math.round(a.ducha.cambioPct), -50);
-  assert.deepEqual(a.lavado_ropa.puntos.map((p) => p.valor), [35, 35]); // 70 L/día entre 2
+test('usa los desgloses guardados y mantiene huecos para estimaciones anteriores', () => {
+  const e = (id, porActividad) => ({
+    id_estimacion: id, fecha: '2026-12-01', num_personas: 2,
+    resultado: porActividad ? { porActividad } : null,
+  });
+  const filas = [e(3, { ducha: 100, lavado_ropa: 70 }), e(1), e(2, { ducha: 200, lavado_ropa: 70 })];
+  const a = avancePorActividad(filas);
+  assert.deepEqual(a.ducha.puntos.map((p) => p.valor), [null, 100, 50]);
+  assert.equal(a.ducha.cambioPct, -50);
   assert.equal(a.lavado_ropa.cambioPct, 0);
-  assert.equal(a.riego.cambioPct, null); // 0 -> 0: sin cambio que medir
+  assert.equal(a.riego.cambioPct, null);
 });
 
 test('estado de la meta', () => {

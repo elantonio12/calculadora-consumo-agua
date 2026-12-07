@@ -10,11 +10,12 @@
     "test": "node --test src/lib/calculo.test.js src/lib/progreso.test.js"
   },
   "dependencies": {
+    "chart.js": "^4.6.3",
     "react": "^18.3.1",
     "react-dom": "^18.3.1"
   },
   "devDependencies": {
     "@vitejs/plugin-react": "^4.3.1",
-    "vite": "^5.4.0"
+    "vite": "^6.4.5"
   }
 }

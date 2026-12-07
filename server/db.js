@@ -15,4 +15,18 @@ pool.on('error', (err) => {
 module.exports = {
   query: (text, params) => pool.query(text, params),
   pool,
+  async transaction(operacion) {
+    const client = await pool.connect();
+    try {
+      await client.query('BEGIN');
+      const resultado = await operacion(client);
+      await client.query('COMMIT');
+      return resultado;
+    } catch (err) {
+      await client.query('ROLLBACK').catch(() => {});
+      throw err;
+    } finally {
+      client.release();
+    }
+  },
 };

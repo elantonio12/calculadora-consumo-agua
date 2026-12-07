@@ -1,6 +1,8 @@
 -- Esquema v2 (basado en el Diagrama Entidad-Relación del Segundo Milestone
 -- y en el documento "Investigación con fuentes", 5 dic 2026).
--- PostgreSQL / Neon. Ejecutar sobre una base vacía (si ya corriste la v1, corre antes reset.sql).
+-- PostgreSQL / Neon. Ejecutar una sola vez sobre una base vacía.
+-- Para una base existente, seguir la ruta incremental del manual técnico.
+-- Para instalación nueva completar los catálogos y migraciones v2, v3 y v4 en el orden documentado.
 --
 -- Convenciones de los catálogos de coeficientes:
 --   * litros_min / litros_max guardan el rango TAL COMO lo da el documento.
@@ -8,6 +10,8 @@
 --   * Un coeficiente PENDIENTE (sin fuente) lleva litros_min y litros_max en NULL y su nota.
 --     La aplicación solo debe ofrecer opciones con litros_min IS NOT NULL.
 --   * fuente / anio / origen / nota guardan de dónde sale cada valor y sus advertencias.
+
+BEGIN;
 
 -- ===== Cuenta =====
 CREATE TABLE usuarios (
@@ -187,3 +191,5 @@ CREATE TABLE estimacion_recomendacion (
   id_recomendacion INT NOT NULL REFERENCES recomendaciones(id_recomendacion),
   PRIMARY KEY (id_estimacion, id_recomendacion)
 );
+
+COMMIT;

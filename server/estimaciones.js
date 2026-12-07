@@ -1,100 +1,118 @@
 const express = require('express');
 const { requiereSesion } = require('./auth/sesion');
+const { calcularSolicitud, responderError } = require('./calcular');
 
-const ACTIVIDADES = ['ducha', 'lavado_ropa', 'lavado_trastes', 'sanitario', 'riego'];
-const NIVELES = ['BAJO', 'MODERADO', 'ALTO'];
+const ID = /^[1-9]\d*$/;
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const noEncontrada = (res) => res.status(404).json({ error: 'No encontrada' });
 
-const num = (v, { max = 100000, positivo = false } = {}) =>
-  typeof v === 'number' && Number.isFinite(v) && v >= 0 && v <= max && (!positivo || v > 0);
-const idOk = (v) => Number.isInteger(v) && v > 0;
-
-function validar(b) {
-  if (!b || typeof b !== 'object') return 'Cuerpo inválido';
-  if (!Number.isInteger(b.num_personas) || b.num_personas < 1 || b.num_personas > 50) return 'Número de personas inválido (1 a 50)';
-  if (!num(b.litros_dia, { max: 1e6 })) return 'Consumo diario inválido';
-  if (b.actividad_mayor != null && !ACTIVIDADES.includes(b.actividad_mayor)) return 'Actividad mayor inválida';
-  if (b.nivel != null && !NIVELES.includes(b.nivel)) return 'Nivel inválido';
-  const r = b.respuestas;
-  if (!r || typeof r !== 'object') return 'Faltan las respuestas del cuestionario';
-  const { ducha: d, lavado_ropa: l, lavado_trastes: t, sanitario: s, riego: g } = r;
-  if (!d || !idOk(d.id_tipo_regadera) || !num(d.frecuencia_semanal, { max: 100 }) || !num(d.duracion_min, { max: 600 })) return 'Respuestas de ducha inválidas';
-  if (!l || !idOk(l.id_tipo_lavadora) || !num(l.cargas_semana, { max: 200 })) return 'Respuestas de lavadora inválidas';
-  if (!t || !idOk(t.id_metodo_trastes) || !num(t.frecuencia_diaria, { max: 100 }) || (t.volumen_usuario_l != null && !num(t.volumen_usuario_l, { max: 2000, positivo: true }))) return 'Respuestas de trastes inválidas';
-  if (!s || !idOk(s.id_tipo_sanitario) || !num(s.descargas_dia, { max: 100 })) return 'Respuestas de sanitario inválidas';
-  if (!g || !idOk(g.id_metodo_riego) || !num(g.frecuencia_semanal, { max: 100 }) || !num(g.duracion_min, { max: 1440 }) || (g.volumen_usuario_l != null && !num(g.volumen_usuario_l, { max: 2000, positivo: true }))) return 'Respuestas de riego inválidas';
-  return null;
+async function guardarRespuestas(tx, id, f, cat) {
+  const d = f.ducha, l = f.ropa, t = f.trastes, s = f.sanitario, g = f.riego;
+  const doble = cat.sanitarios.find((o) => o.id === s.tipo).doble_descarga;
+  const tarja = cat.trastes.find((o) => o.id === t.metodo).pide_volumen;
+  const metodoRiego = cat.riego.find((o) => o.id === g.metodo);
+  const cubeta = metodoRiego.pide_volumen;
+  const respuestas = [
+    ['ducha', { id_tipo_regadera: d.regadera, frecuencia_semanal: d.frecuencia, duracion_min: d.duracion }],
+    ['lavado_ropa', { id_tipo_lavadora: l.tipo, cargas_semana: l.cargas, litros_ciclo_usuario: l.volumen, kg_por_ciclo: l.kg }],
+    ['lavado_trastes', { id_metodo_trastes: t.metodo, frecuencia_diaria: t.veces, volumen_usuario_l: tarja ? t.volumen : null }],
+    ['descarga_sanitario', { id_tipo_sanitario: s.tipo, descargas_dia: doble ? s.reducidas + s.completas : s.descargas,
+      descargas_reducidas_dia: doble ? s.reducidas : null, descargas_completas_dia: doble ? s.completas : null }],
+    ['riego', { id_metodo_riego: g.metodo, frecuencia_semanal: g.veces, duracion_min: cubeta || metodoRiego.unidad === 'L/uso' ? 0 : g.duracion,
+      volumen_usuario_l: cubeta ? g.volumen : null, caudal_min_usuario: g.caudalMin, caudal_max_usuario: g.caudalMax,
+      cantidad_dispositivos: g.cantidad, grupos_emisores: g.grupos == null ? null : JSON.stringify(g.grupos.map(({ cantidad, caudal }) => ({ cantidad, caudal_l_h: caudal }))) }],
+  ];
+  for (const [tabla, datos] of respuestas) {
+    const columnas = Object.keys(datos);
+    await tx.query(
+      'INSERT INTO ' + tabla + ' (id_estimacion, ' + columnas.join(', ') + ') VALUES ($1, ' +
+      columnas.map((_, i) => '$' + (i + 2)).join(', ') + ') ON CONFLICT (id_estimacion) DO UPDATE SET ' +
+      columnas.map((c) => c + ' = EXCLUDED.' + c).join(', '),
+      [id, ...Object.values(datos)]
+    );
+  }
 }
 
-const SELECT_DETALLE = `SELECT e.id_estimacion, e.fecha, e.num_personas, e.litros_dia, e.actividad_mayor, e.nivel,
-                d.id_tipo_regadera, d.frecuencia_semanal AS d_frec, d.duracion_min AS d_dur,
-                l.id_tipo_lavadora, l.cargas_semana,
-                t.id_metodo_trastes, t.frecuencia_diaria, t.volumen_usuario_l AS t_vol,
-                s.id_tipo_sanitario, s.descargas_dia,
-                g.id_metodo_riego, g.frecuencia_semanal AS g_frec, g.duracion_min AS g_dur, g.volumen_usuario_l AS g_vol
+const SELECT_DETALLE = `SELECT e.id_estimacion, e.fecha, e.num_personas, e.litros_dia::float8, e.litros_semana::float8,
+                e.litros_mes::float8, e.actividad_mayor, e.nivel, e.criterio, e.resultado,
+                jsonb_build_object(
+                  'ducha', to_jsonb(d) - 'id_ducha' - 'id_estimacion',
+                  'lavado_ropa', (to_jsonb(l) - 'id_lavado_ropa' - 'id_estimacion') -
+                    ARRAY(SELECT k FROM jsonb_each(to_jsonb(l)) AS campo(k, v) WHERE v = 'null'::jsonb),
+                  'lavado_trastes', to_jsonb(t) - 'id_lavado_trastes' - 'id_estimacion',
+                  'sanitario', jsonb_strip_nulls(to_jsonb(s) - 'id_descarga' - 'id_estimacion'),
+                  'riego', (to_jsonb(g) - 'id_riego' - 'id_estimacion') -
+                    ARRAY(SELECT k FROM jsonb_each(to_jsonb(g)) AS campo(k, v)
+                          WHERE v = 'null'::jsonb AND k <> 'volumen_usuario_l')
+                ) AS respuestas
            FROM estimaciones e
-           JOIN ducha d USING (id_estimacion) JOIN lavado_ropa l USING (id_estimacion)
-           JOIN lavado_trastes t USING (id_estimacion) JOIN descarga_sanitario s USING (id_estimacion)
-           JOIN riego g USING (id_estimacion)`;
-
-const n = (v) => (v == null ? null : Number(v));
-function aDetalle(r) {
-  return {
-    id_estimacion: r.id_estimacion, fecha: r.fecha, num_personas: r.num_personas,
-    litros_dia: n(r.litros_dia), actividad_mayor: r.actividad_mayor, nivel: r.nivel,
-    respuestas: {
-      ducha: { id_tipo_regadera: r.id_tipo_regadera, frecuencia_semanal: n(r.d_frec), duracion_min: n(r.d_dur) },
-      lavado_ropa: { id_tipo_lavadora: r.id_tipo_lavadora, cargas_semana: n(r.cargas_semana) },
-      lavado_trastes: { id_metodo_trastes: r.id_metodo_trastes, frecuencia_diaria: n(r.frecuencia_diaria), volumen_usuario_l: n(r.t_vol) },
-      sanitario: { id_tipo_sanitario: r.id_tipo_sanitario, descargas_dia: n(r.descargas_dia) },
-      riego: { id_metodo_riego: r.id_metodo_riego, frecuencia_semanal: n(r.g_frec), duracion_min: n(r.g_dur), volumen_usuario_l: n(r.g_vol) },
-    },
-  };
-}
+           LEFT JOIN ducha d USING (id_estimacion)
+           LEFT JOIN lavado_ropa l USING (id_estimacion)
+           LEFT JOIN lavado_trastes t USING (id_estimacion)
+           LEFT JOIN descarga_sanitario s USING (id_estimacion)
+           LEFT JOIN riego g USING (id_estimacion)`;
 
 module.exports = function crearRutasEstimaciones({ db, sessionSecret }) {
   const router = express.Router();
+  router.use((_req, res, next) => { res.set('Cache-Control', 'private, no-store'); next(); });
   router.use(requiereSesion({ db, secret: sessionSecret }));
-
-  // Guarda una estimación con las respuestas de las cinco actividades.
-  router.post('/', async (req, res, next) => {
-    let idEst = null;
-    try {
-      const b = req.body;
-      const error = validar(b);
-      if (error) return res.status(400).json({ error });
-      const { ducha: d, lavado_ropa: l, lavado_trastes: t, sanitario: s, riego: g } = b.respuestas;
-      const dia = Math.round(b.litros_dia * 100) / 100;
-
-      const e = await db.query(
-        `INSERT INTO estimaciones (id_usuario, num_personas, litros_dia, litros_semana, litros_mes, actividad_mayor, nivel)
-         VALUES ($1,$2,$3,$4,$5,$6,$7) RETURNING id_estimacion, fecha`,
-        [req.usuario.id_usuario, b.num_personas, dia, dia * 7, dia * 30, b.actividad_mayor ?? null, b.nivel ?? null]
-      );
-      idEst = e.rows[0].id_estimacion;
-      await db.query('INSERT INTO ducha (id_estimacion,id_tipo_regadera,frecuencia_semanal,duracion_min) VALUES ($1,$2,$3,$4)',
-        [idEst, d.id_tipo_regadera, d.frecuencia_semanal, d.duracion_min]);
-      await db.query('INSERT INTO lavado_ropa (id_estimacion,id_tipo_lavadora,cargas_semana) VALUES ($1,$2,$3)',
-        [idEst, l.id_tipo_lavadora, l.cargas_semana]);
-      await db.query('INSERT INTO lavado_trastes (id_estimacion,id_metodo_trastes,frecuencia_diaria,volumen_usuario_l) VALUES ($1,$2,$3,$4)',
-        [idEst, t.id_metodo_trastes, t.frecuencia_diaria, t.volumen_usuario_l ?? null]);
-      await db.query('INSERT INTO descarga_sanitario (id_estimacion,id_tipo_sanitario,descargas_dia) VALUES ($1,$2,$3)',
-        [idEst, s.id_tipo_sanitario, s.descargas_dia]);
-      await db.query('INSERT INTO riego (id_estimacion,id_metodo_riego,frecuencia_semanal,duracion_min,volumen_usuario_l) VALUES ($1,$2,$3,$4,$5)',
-        [idEst, g.id_metodo_riego, g.frecuencia_semanal, g.duracion_min, g.volumen_usuario_l ?? null]);
-      res.status(201).json({ id_estimacion: idEst, fecha: e.rows[0].fecha });
-    } catch (err) {
-      // Sin transacción: si falla a medias, se borra la estimación (las tablas hijas caen en cascada).
-      if (idEst) await db.query('DELETE FROM estimaciones WHERE id_estimacion = $1', [idEst]).catch(() => {});
-      if (err.code === '23503') return res.status(400).json({ error: 'Alguna opción del catálogo no existe' });
-      next(err);
-    }
+  router.param('id', (req, res, next, id) => {
+    if (!ID.test(id) || Number(id) > 2147483647) return noEncontrada(res);
+    next();
   });
 
-  // Historial del usuario (RF-12).
+  function guardar(edicion) {
+    return async (req, res, next) => {
+      const usuario = req.usuario.id_usuario;
+      const id = edicion ? Number(req.params.id) : null;
+      const clave = edicion ? null : req.body?.clave_guardado ?? null;
+      if (clave != null && (typeof clave !== 'string' || !UUID.test(clave))) {
+        return res.status(400).json({ error: 'Clave de guardado inválida' });
+      }
+      try {
+        const guardada = await db.transaction(async (tx) => {
+          if (edicion) {
+            const propia = await tx.query(
+              'SELECT id_estimacion FROM estimaciones WHERE id_estimacion = $1 AND id_usuario = $2 FOR UPDATE', [id, usuario]);
+            if (!propia.rows.length) return null;
+          }
+          const { f, resultado, cat } = await calcularSolicitud(tx, req.body);
+          const { criterio, periodos, litros_dia, actividad_mayor, nivel } = resultado;
+          const valores = [f.personas, litros_dia, periodos.semana.total[criterio], periodos.mes.total[criterio],
+            actividad_mayor, nivel, criterio, JSON.stringify(resultado)];
+          const { rows } = edicion
+            ? await tx.query(
+              `UPDATE estimaciones SET num_personas=$1, litros_dia=$2, litros_semana=$3, litros_mes=$4,
+               actividad_mayor=$5, nivel=$6, criterio=$7, resultado=$8
+               WHERE id_estimacion=$9 RETURNING id_estimacion, fecha, resultado`, [...valores, id])
+            : await tx.query(
+              `INSERT INTO estimaciones (num_personas, litros_dia, litros_semana, litros_mes, actividad_mayor,
+                 nivel, criterio, resultado, id_usuario, clave_guardado)
+               VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10) ON CONFLICT (id_usuario, clave_guardado) DO NOTHING
+               RETURNING id_estimacion, fecha, resultado`, [...valores, usuario, clave]);
+          if (!rows.length) {
+            const previa = await tx.query(
+              'SELECT id_estimacion, fecha, resultado FROM estimaciones WHERE id_usuario=$1 AND clave_guardado=$2', [usuario, clave]);
+            return { datos: previa.rows[0], repetida: true };
+          }
+          await guardarRespuestas(tx, rows[0].id_estimacion, f, cat);
+          return { datos: rows[0] };
+        });
+        if (!guardada) return noEncontrada(res);
+        res.status(edicion || guardada.repetida ? 200 : 201).json(guardada.datos);
+      } catch (err) {
+        return responderError(err, res, next);
+      }
+    };
+  }
+
+  router.post('/', guardar(false));
+  router.put('/:id', guardar(true));
+
   router.get('/', async (req, res, next) => {
     try {
       const { rows } = await db.query(
-        `SELECT id_estimacion, fecha, num_personas, litros_dia, actividad_mayor, nivel
+        `SELECT id_estimacion, fecha, num_personas, litros_dia, actividad_mayor, nivel, criterio
            FROM estimaciones WHERE id_usuario = $1 ORDER BY fecha DESC, id_estimacion DESC`,
         [req.usuario.id_usuario]
       );
@@ -104,34 +122,29 @@ module.exports = function crearRutasEstimaciones({ db, sessionSecret }) {
     }
   });
 
-  // Todas las estimaciones con sus respuestas, de la más vieja a la más nueva (avance por actividad).
   router.get('/respuestas', async (req, res, next) => {
     try {
       const { rows } = await db.query(
-        `${SELECT_DETALLE} WHERE e.id_usuario = $1 ORDER BY e.fecha ASC, e.id_estimacion ASC LIMIT 200`,
-        [req.usuario.id_usuario]
-      );
-      res.json({ estimaciones: rows.map(aDetalle) });
+        `SELECT * FROM (${SELECT_DETALLE} WHERE e.id_usuario = $1
+          ORDER BY e.fecha DESC, e.id_estimacion DESC LIMIT 200) recientes
+          ORDER BY fecha ASC, id_estimacion ASC`, [req.usuario.id_usuario]);
+      res.json({ estimaciones: rows });
     } catch (err) {
       next(err);
     }
   });
 
-  // Detalle con las respuestas (solo del dueño).
   router.get('/:id', async (req, res, next) => {
     try {
-      const id = Number(req.params.id);
-      if (!Number.isInteger(id) || id < 1) return res.status(404).json({ error: 'No encontrada' });
-      const { rows } = await db.query(
-        `${SELECT_DETALLE} WHERE e.id_estimacion = $1 AND e.id_usuario = $2`,
-        [id, req.usuario.id_usuario]
+      const { rows: [detalle] } = await db.query(
+        `${SELECT_DETALLE}           WHERE e.id_estimacion = $1 AND e.id_usuario = $2`,
+        [req.params.id, req.usuario.id_usuario]
       );
-      if (!rows.length) return res.status(404).json({ error: 'No encontrada' });
-      res.json(aDetalle(rows[0]));
+      if (!detalle) return noEncontrada(res);
+      res.json(detalle);
     } catch (err) {
       next(err);
     }
   });
-
   return router;
 };

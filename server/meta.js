@@ -4,6 +4,7 @@ const { requiereSesion } = require('./auth/sesion');
 // Meta personal: litros por persona al día que el usuario quiere alcanzar (o null para quitarla).
 module.exports = function crearRutasMeta({ db, sessionSecret }) {
   const router = express.Router();
+  router.use((_req, res, next) => { res.set('Cache-Control', 'private, no-store'); next(); });
   router.use(requiereSesion({ db, secret: sessionSecret }));
 
   router.get('/', async (req, res, next) => {

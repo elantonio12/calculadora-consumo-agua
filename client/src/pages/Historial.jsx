@@ -1,8 +1,8 @@
+import Evolucion from '../components/Evolucion.jsx';
 import Icon from '../components/Icon.jsx';
 import { NOMBRES, umbrales } from '../lib/calculo.js';
 import { useEffect, useState } from 'react';
 import { resumenProgreso, avancePorActividad, estadoMeta } from '../lib/progreso.js';
-import GraficaProgreso from '../components/GraficaProgreso.jsx';
 import AvanceActividades from '../components/AvanceActividades.jsx';
 import { api } from '../lib/api.js';
 import { NIVELES, fmt, fmtFecha } from '../lib/formulario.js';
@@ -44,13 +44,14 @@ export default function Historial({ cat, usuario, historial, cargando, error, on
         <div className="tarjeta tarjeta--tabla">
           <table className="tabla">
             <thead>
-              <tr><th>Fecha</th><th>Consumo (L/día)</th><th>Mayor gasto</th><th>Nivel</th><th><span className="solo-lectores">Acciones</span></th></tr>
+              <tr><th>Fecha</th><th>Consumo (L/día)</th><th>Por persona (L/día)</th><th>Mayor gasto</th><th>Nivel</th><th><span className="solo-lectores">Acciones</span></th></tr>
             </thead>
             <tbody>
               {historial.map((h) => (
                 <tr key={h.id_estimacion}>
                   <td data-etiqueta="Fecha">{fmtFecha(h.fecha)}</td>
                   <td data-etiqueta="Consumo (L/día)"><span><strong>{fmt(h.litros_dia)}</strong> L</span></td>
+                  <td data-etiqueta="Por persona (L/día)">{fmt(h.litros_dia / h.num_personas, 2)} L</td>
                   <td data-etiqueta="Mayor gasto">{NOMBRES[h.actividad_mayor] || '—'}</td>
                   <td data-etiqueta="Nivel">{h.nivel ? <span className={`pildora pildora--${h.nivel.toLowerCase()}`}>{NIVELES[h.nivel]}</span> : '—'}</td>
                   <td className="tabla__celda">
@@ -85,9 +86,9 @@ function Progreso({ cat, historial }) {
       .then(([m, r]) => { if (vigente) { setMeta(m.meta); setRespuestas(r.estimaciones); } })
       .catch((e) => { if (vigente) setErrorExtra(e.message); });
     return () => { vigente = false; };
-  }, [historial.length]);
+  }, [historial]);
 
-  const avance = respuestas && respuestas.length ? avancePorActividad(respuestas, cat) : null;
+  const avance = respuestas && respuestas.length ? avancePorActividad(respuestas) : null;
 
   return (
     <>
@@ -124,22 +125,14 @@ function Progreso({ cat, historial }) {
 
       <Meta meta={meta} setMeta={setMeta} ultima={ultima.porPersona} bajoMax={bajoMax} moderadoMax={moderadoMax} />
 
-      <article className="tarjeta tarjeta--grafica">
-        <h2 className="tarjeta__titulo">Tu avance: litros por persona al día</h2>
-        {puntos.length < 2 ? (
-          <p className="pagina__sub">Haz otra estimación más adelante para ver cómo cambia tu consumo.</p>
-        ) : (
-          <GraficaProgreso puntos={puntos} bajoMax={bajoMax} moderadoMax={moderadoMax} meta={meta} />
-        )}
-        <p className="nivel__nota">Se compara por persona para que el cambio no dependa de cuántos viven en tu hogar. Líneas punteadas grises: escala propuesta por el proyecto{meta ? '; línea verde: tu meta' : ''}.</p>
-      </article>
+      <Evolucion historial={historial} meta={meta} referencias={[bajoMax, moderadoMax]} />
 
       <article className="tarjeta tarjeta--grafica">
         <h2 className="tarjeta__titulo">Avance por actividad</h2>
         {errorExtra ? <p className="aviso aviso--error" role="alert">{errorExtra}</p>
           : !avance ? <p className="pagina__sub">Cargando…</p>
           : <AvanceActividades avance={avance} />}
-        <p className="nivel__nota">Cada gráfica tiene su propia escala. Se recalcula con tus respuestas guardadas y los coeficientes actuales; el cambio es contra tu estimación anterior.</p>
+        <p className="nivel__nota">Cada gráfica tiene su propia escala. Usa los desgloses guardados. Los registros sin desglose no tienen punto por actividad.</p>
       </article>
     </>
   );
