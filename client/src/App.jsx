@@ -265,7 +265,7 @@ export default function App() {
     contenido = <Resultados resultado={resultado} usuario={usuario} estadoGuardado={estadoGuardado}
       onGuardar={onGuardar} onRecalcular={onRecalcular} editando={idEdicion != null} />;
   } else if (ruta === 'recomendaciones') {
-    contenido = <Recomendaciones cat={cat} resultado={resultado} form={formResultado} />;
+    contenido = <Recomendaciones cat={cat} resultado={resultado} form={formResultado} usuario={usuario} />;
   } else {
     contenido = <Historial cat={cat} usuario={usuario} historial={historial} cargando={cargandoH} error={errorH}
       onVer={(id) => abrirEstimacion(id, 'resultados')} onEditar={(id) => abrirEstimacion(id, 'calculadora')}

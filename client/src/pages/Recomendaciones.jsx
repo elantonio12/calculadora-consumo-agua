@@ -1,7 +1,8 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import Icon from '../components/Icon.jsx';
 import { NOMBRES, ahorroMensual, simularEscenario, LITROS_GARRAFON, recomendacionesPersonalizadas } from '../lib/calculo.js';
-import { fmt } from '../lib/formulario.js';
+import { fmt, fmtFecha, aApi, deApi } from '../lib/formulario.js';
+import { api } from '../lib/api.js';
 
 const ICONO = { ducha: 'ducha', lavado_ropa: 'lavadora', lavado_trastes: 'trastes', sanitario: 'sanitario', riego: 'jardin' };
 
@@ -151,8 +152,77 @@ function Escenario({ r, resultado, form }) {
   </article>;
 }
 
-export default function Recomendaciones({ cat, resultado, form }) {
+// Permite ver el plan de la estimación recién calculada o de cualquier estimación guardada.
+export default function Recomendaciones({ cat, resultado, form, usuario }) {
+  const hayActual = Boolean(resultado?.porActividad && form);
+  const [historial, setHistorial] = useState([]);
+  const [seleccion, setSeleccion] = useState(hayActual ? 'actual' : null);
+  const [guardada, setGuardada] = useState(null); // { id, resultado, form }
+  const [cargando, setCargando] = useState(false);
+  const [error, setError] = useState('');
 
+  useEffect(() => {
+    if (!usuario) { setHistorial([]); return undefined; }
+    let vigente = true;
+    api.historial()
+      .then((r) => {
+        if (!vigente) return;
+        setHistorial(r.estimaciones);
+        // Sin estimación recién calculada, se muestra la más reciente guardada.
+        setSeleccion((s) => s ?? (r.estimaciones[0] ? String(r.estimaciones[0].id_estimacion) : null));
+      })
+      .catch(() => { if (vigente) setHistorial([]); });
+    return () => { vigente = false; };
+  }, [usuario]);
+
+  useEffect(() => {
+    if (!seleccion || seleccion === 'actual') { setGuardada(null); setError(''); return undefined; }
+    let vigente = true;
+    setCargando(true); setError('');
+    (async () => {
+      const d = await api.detalle(seleccion);
+      const f = deApi(d);
+      // Las estimaciones guardadas antes del motor actual no tienen desglose: se calcula al momento, sin guardar.
+      const r = d.resultado?.porActividad ? d.resultado : await api.calcular(aApi(f, cat));
+      return { id: seleccion, resultado: r, form: f };
+    })()
+      .then((x) => { if (vigente) setGuardada(x); })
+      .catch(() => { if (vigente) { setGuardada(null); setError('No pudimos generar recomendaciones para esa estimación. Prueba con otra o edítala desde el historial.'); } })
+      .finally(() => { if (vigente) setCargando(false); });
+    return () => { vigente = false; };
+  }, [seleccion, cat]);
+
+  const opciones = [
+    ...(hayActual ? [{ valor: 'actual', texto: 'Estimación actual (recién calculada)' }] : []),
+    ...historial.map((h) => ({
+      valor: String(h.id_estimacion),
+      texto: `${fmtFecha(h.fecha)}, ${new Date(h.fecha).toLocaleTimeString('es-MX', { hour: '2-digit', minute: '2-digit' })} · ${fmt(h.litros_dia)} L/día${h.nivel ? ` · ${h.nivel.charAt(0)}${h.nivel.slice(1).toLowerCase()}` : ''}`,
+    })),
+  ];
+  const selector = opciones.length > 1 || (opciones.length === 1 && !hayActual) ? (
+    <div className="selector-estimacion">
+      <label htmlFor="rec-estimacion" className="campo__etiqueta campo__etiqueta--normal">Ver recomendaciones de</label>
+      <div className="entrada entrada--select">
+        <select id="rec-estimacion" value={seleccion ?? ''} onChange={(e) => setSeleccion(e.target.value)}>
+          {opciones.map((o) => <option key={o.valor} value={o.valor}>{o.texto}</option>)}
+        </select>
+      </div>
+    </div>
+  ) : null;
+
+  const activa = seleccion === 'actual' ? { resultado, form } : guardada;
+  const pendiente = seleccion && seleccion !== 'actual' && (cargando || !guardada) && !error;
+
+  if (pendiente) {
+    return <section className="pagina pagina--ancha">{selector}<div className="tarjeta vacio"><p>Preparando tus recomendaciones…</p></div></section>;
+  }
+  if (error) {
+    return <section className="pagina pagina--ancha">{selector}<div className="tarjeta vacio"><p className="aviso aviso--error" role="alert">{error}</p></div></section>;
+  }
+  return <Plan key={seleccion ?? 'ninguna'} cat={cat} resultado={activa?.resultado} form={activa?.form} selector={selector} />;
+}
+
+function Plan({ cat, resultado, form, selector }) {
   if (!resultado?.porActividad || !form) {
     return (
       <section className="pagina">
@@ -177,6 +247,7 @@ export default function Recomendaciones({ cat, resultado, form }) {
         <h1 className="pagina__titulo">Pequeños cambios, gran impacto</h1>
         <p className="pagina__sub">Recomendaciones realistas basadas en los hábitos que compartiste.</p>
       </div>
+      {selector}
 
       {mayor && (
         <div className="oportunidad">

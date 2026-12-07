@@ -335,3 +335,7 @@ button { cursor: pointer; }
 .btn--peligro:hover:not(:disabled) { background: #a93a34; }
 .confirmar { display: inline-flex; align-items: center; gap: 8px; flex-wrap: wrap; background: #fdeceb; border-radius: 14px; padding: 6px 10px 6px 12px; }
 .confirmar__texto { font-size: 12px; font-weight: 600; color: #8f2f2a; }
+
+/* Elegir de qué estimación ver recomendaciones */
+.selector-estimacion { max-width: 420px; margin: 0 auto 16px; }
+.selector-estimacion .entrada { background: #fff; }
