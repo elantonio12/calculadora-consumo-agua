@@ -7,7 +7,7 @@
     "dev": "vite",
     "build": "vite build",
     "preview": "vite preview",
-    "test": "node --test src/lib/calculo.test.js"
+    "test": "node --test src/lib/calculo.test.js src/lib/progreso.test.js"
   },
   "dependencies": {
     "chart.js": "^4.6.3",

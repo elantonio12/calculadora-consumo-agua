@@ -49,6 +49,9 @@ export default function App() {
   const [historial, setHistorial] = useState([]);
   const [cargandoH, setCargandoH] = useState(false);
   const [errorH, setErrorH] = useState('');
+  const [ultima, setUltima] = useState(null);        // { fecha, form } de la última estimación guardada
+  const [versionUltima, setVersionUltima] = useState(0);
+  const [avisoUltima, setAvisoUltima] = useState('mostrar'); // 'mostrar' | 'usada' | 'oculta'
 
   useEffect(() => {
     const alCambiar = () => { setRuta(rutaActual()); window.scrollTo(0, 0); };
@@ -89,6 +92,28 @@ export default function App() {
     return () => { vigente = false; };
   }, [ruta, usuario]);
 
+  // Carga la última estimación guardada para ofrecer "usar mi última configuración".
+  useEffect(() => {
+    if (!usuario || !cat) { setUltima(null); return; }
+    let vigente = true;
+    api.historial()
+      .then(async (r) => {
+        const u = r.estimaciones[0];
+        if (!u) return null;
+        const d = await api.detalle(u.id_estimacion);
+        return { fecha: d.fecha, form: deApi(d) };
+      })
+      .then((x) => { if (vigente) setUltima(x); })
+      .catch(() => { if (vigente) setUltima(null); });
+    return () => { vigente = false; };
+  }, [usuario, cat, versionUltima]);
+
+  function onUsarUltima(calcularYa) {
+    if (!ultima || calculando) return;
+    onNueva(ultima.form, 'usada');
+    if (calcularYa) ejecutarCalculo(ultima.form);
+  }
+
   const abrirLogin = () => { setTabAuth('login'); ir('inicio'); };
 
   function onAuth(u) {
@@ -109,7 +134,7 @@ export default function App() {
     }
     operacion.current++;
     abrirDetalle.current++;
-    setUsuario(null); setHistorial([]); setEstadoGuardado(SIN_GUARDAR);
+    setUsuario(null); setHistorial([]); setUltima(null); setAvisoUltima('mostrar'); setEstadoGuardado(SIN_GUARDAR);
     setIdEdicion(null); setResultado(null); setFormResultado(null); setCalculando(false);
     setPaso(0); setErrores({});
     duenoEdicion.current = null;
@@ -118,17 +143,17 @@ export default function App() {
     ir('inicio');
   }
 
-  async function onCalcular() {
+  async function ejecutarCalculo(respuestas) {
     if (calculando) return;
     const solicitud = ++operacion.current;
     setCalculando(true);
     try {
-      calcular(form, cat);
-      const r = await api.calcular(aApi(form, cat));
+      calcular(respuestas, cat);
+      const r = await api.calcular(aApi(respuestas, cat));
       if (solicitud !== operacion.current) return;
       claveGuardado.current = window.crypto.randomUUID();
       setResultado(r);
-      setFormResultado(form);
+      setFormResultado(respuestas);
       setEstadoGuardado(SIN_GUARDAR);
       ir('resultados');
     } catch (e) {
@@ -143,15 +168,15 @@ export default function App() {
     setPaso(0); setErrores({}); ir('calculadora');
   }
 
-  function onNueva() {
+  function onNueva(inicial = conDefaults(formInicial(), cat), aviso = 'mostrar') {
     operacion.current++;
     abrirDetalle.current++;
     setCalculando(false);
     setIdEdicion(null); setFormResultado(null);
     duenoEdicion.current = null;
     claveGuardado.current = null;
-    setForm(conDefaults(formInicial(), cat));
-    setPaso(0); setErrores({}); setResultado(null); setEstadoGuardado(SIN_GUARDAR);
+    setForm(inicial);
+    setPaso(0); setErrores({}); setResultado(null); setEstadoGuardado(SIN_GUARDAR); setAvisoUltima(aviso);
     ir('calculadora');
   }
 
@@ -170,6 +195,7 @@ export default function App() {
       duenoEdicion.current = usuario.id_usuario;
       setIdEdicion(guardada.id_estimacion);
       setResultado(guardada.resultado);
+      setVersionUltima((v) => v + 1);
       setEstadoGuardado({ guardando: false, guardada: true, error: '' });
     } catch (e) {
       if (solicitud !== operacion.current) return;
@@ -221,16 +247,17 @@ export default function App() {
     contenido = <section className="pagina"><div className="tarjeta vacio"><p>Cargando…</p></div></section>;
   } else if (ruta === 'calculadora') {
     contenido = <Calculadora cat={cat} form={form} setForm={setForm} paso={Math.min(paso, PASOS.length - 1)} setPaso={setPaso}
-      errores={errores} setErrores={setErrores} onCalcular={onCalcular} calculando={calculando} editando={idEdicion != null} />;
+      errores={errores} setErrores={setErrores} onCalcular={() => ejecutarCalculo(form)} calculando={calculando} editando={idEdicion != null}
+      ultima={usuario && idEdicion == null ? ultima : null} avisoUltima={avisoUltima} onUsarUltima={onUsarUltima} onOcultarUltima={() => onNueva(conDefaults(formInicial(), cat), 'oculta')} />;
   } else if (ruta === 'resultados') {
     contenido = <Resultados resultado={resultado} usuario={usuario} estadoGuardado={estadoGuardado}
       onGuardar={onGuardar} onRecalcular={onRecalcular} editando={idEdicion != null} />;
   } else if (ruta === 'recomendaciones') {
     contenido = <Recomendaciones cat={cat} resultado={resultado} form={formResultado} />;
   } else {
-    contenido = <Historial usuario={usuario} historial={historial} cargando={cargandoH} error={errorH}
+    contenido = <Historial cat={cat} usuario={usuario} historial={historial} cargando={cargandoH} error={errorH}
       onVer={(id) => abrirEstimacion(id, 'resultados')} onEditar={(id) => abrirEstimacion(id, 'calculadora')}
-      onNueva={onNueva} onLogin={abrirLogin} />;
+      onNueva={() => onNueva()} onLogin={abrirLogin} />;
   }
 
   return (

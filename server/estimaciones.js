@@ -32,6 +32,22 @@ async function guardarRespuestas(tx, id, f, cat) {
   }
 }
 
+const SELECT_DETALLE = `SELECT e.id_estimacion, e.fecha, e.num_personas, e.litros_dia::float8, e.litros_semana::float8,
+                e.litros_mes::float8, e.actividad_mayor, e.nivel, e.criterio, e.resultado,
+                jsonb_build_object(
+                  'ducha', to_jsonb(d) - 'id_ducha' - 'id_estimacion',
+                  'lavado_ropa', to_jsonb(l) - 'id_lavado_ropa' - 'id_estimacion',
+                  'lavado_trastes', to_jsonb(t) - 'id_lavado_trastes' - 'id_estimacion',
+                  'sanitario', jsonb_strip_nulls(to_jsonb(s) - 'id_descarga' - 'id_estimacion'),
+                  'riego', to_jsonb(g) - 'id_riego' - 'id_estimacion'
+                ) AS respuestas
+           FROM estimaciones e
+           LEFT JOIN ducha d USING (id_estimacion)
+           LEFT JOIN lavado_ropa l USING (id_estimacion)
+           LEFT JOIN lavado_trastes t USING (id_estimacion)
+           LEFT JOIN descarga_sanitario s USING (id_estimacion)
+           LEFT JOIN riego g USING (id_estimacion)`;
+
 module.exports = function crearRutasEstimaciones({ db, sessionSecret }) {
   const router = express.Router();
   router.use((_req, res, next) => { res.set('Cache-Control', 'private, no-store'); next(); });
@@ -102,25 +118,22 @@ module.exports = function crearRutasEstimaciones({ db, sessionSecret }) {
     }
   });
 
+  router.get('/respuestas', async (req, res, next) => {
+    try {
+      const { rows } = await db.query(
+        `SELECT * FROM (${SELECT_DETALLE} WHERE e.id_usuario = $1
+          ORDER BY e.fecha DESC, e.id_estimacion DESC LIMIT 200) recientes
+          ORDER BY fecha ASC, id_estimacion ASC`, [req.usuario.id_usuario]);
+      res.json({ estimaciones: rows });
+    } catch (err) {
+      next(err);
+    }
+  });
+
   router.get('/:id', async (req, res, next) => {
     try {
       const { rows: [detalle] } = await db.query(
-        `SELECT e.id_estimacion, e.fecha, e.num_personas, e.litros_dia::float8, e.litros_semana::float8,
-                e.litros_mes::float8, e.actividad_mayor, e.nivel, e.criterio, e.resultado,
-                jsonb_build_object(
-                  'ducha', to_jsonb(d) - 'id_ducha' - 'id_estimacion',
-                  'lavado_ropa', to_jsonb(l) - 'id_lavado_ropa' - 'id_estimacion',
-                  'lavado_trastes', to_jsonb(t) - 'id_lavado_trastes' - 'id_estimacion',
-                  'sanitario', jsonb_strip_nulls(to_jsonb(s) - 'id_descarga' - 'id_estimacion'),
-                  'riego', to_jsonb(g) - 'id_riego' - 'id_estimacion'
-                ) AS respuestas
-           FROM estimaciones e
-           LEFT JOIN ducha d USING (id_estimacion)
-           LEFT JOIN lavado_ropa l USING (id_estimacion)
-           LEFT JOIN lavado_trastes t USING (id_estimacion)
-           LEFT JOIN descarga_sanitario s USING (id_estimacion)
-           LEFT JOIN riego g USING (id_estimacion)
-          WHERE e.id_estimacion = $1 AND e.id_usuario = $2`,
+        `${SELECT_DETALLE}           WHERE e.id_estimacion = $1 AND e.id_usuario = $2`,
         [req.params.id, req.usuario.id_usuario]
       );
       if (!detalle) return noEncontrada(res);
