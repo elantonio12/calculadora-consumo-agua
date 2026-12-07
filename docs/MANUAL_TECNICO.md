@@ -2,7 +2,7 @@
 
 ## Arquitectura
 
-- `client/` aloja el cuestionario, los resultados y el historial en React y Vite. Chart.js dibuja la evolución y una gráfica SVG presenta el desglose.
+- `client/` aloja el cuestionario, los resultados y el historial en React y Vite. Chart.js dibuja el desglose circular, la evolución y el avance por actividad.
 - `server/` aloja Express, las rutas, la sesión y el acceso a PostgreSQL con `pg`. Express sirve `client/dist` en producción.
 - `shared/calculo.mjs` contiene las fórmulas y validaciones comunes. Vite lo incorpora al cliente y Express lo importa al iniciar el módulo de cálculo. Los coeficientes y su procedencia se consultan en PostgreSQL.
 
@@ -12,7 +12,7 @@
 | --- | --- | --- |
 | Cálculo y coeficientes | Cálculo y coeficientes en el navegador. El servidor atiende cuenta e historial. | El navegador valida con el motor compartido y el servidor calcula el resultado autorizado. Express consulta PostgreSQL y recalcula al guardar y editar. |
 | Estilos | Bootstrap. | CSS propio con Grid, Flexbox y reglas responsivas. |
-| Gráficas | Chart.js para la distribución por actividad. | SVG para el desglose circular y Chart.js para la evolución del hogar y por persona. |
+| Gráficas | Chart.js para la distribución por actividad. | Chart.js para el desglose circular, la evolución con meta y el avance por actividad. |
 | Pruebas | Jest para el motor. | El ejecutor de Node.js prueba el motor. Jest, Supertest y PGlite prueban la API y las migraciones. |
 | Cuenta e infraestructura | React/Vite, Node.js/Express, PostgreSQL, bcrypt, Git/GitHub, Render y Neon. | Se conservan esas decisiones. El hash bcrypt se implementa con `bcryptjs` y las pruebas locales usan bases en memoria. |
 
@@ -41,14 +41,15 @@ Ejecuta cada archivo completo de `server/db/` y detente ante el primer error.
 3. `seed_recomendaciones.sql`
 4. `migracion_recomendaciones_v2.sql`
 5. `migracion_motor_v3.sql`
+6. `migracion_coeficientes_v4.sql`
 
 Con `psql` y las variables de conexión de una base de desarrollo ya configuradas, el comando es el siguiente.
 
 ```sh
-psql -X -v ON_ERROR_STOP=1 -f server/db/schema.sql -f server/db/seed_catalogos.sql -f server/db/seed_recomendaciones.sql -f server/db/migracion_recomendaciones_v2.sql -f server/db/migracion_motor_v3.sql
+psql -X -v ON_ERROR_STOP=1 -f server/db/schema.sql -f server/db/seed_catalogos.sql -f server/db/seed_recomendaciones.sql -f server/db/migracion_recomendaciones_v2.sql -f server/db/migracion_motor_v3.sql -f server/db/migracion_coeficientes_v4.sql
 ```
 
-El esquema inicial ya incluye las columnas de la primera migración de recomendaciones. Las cargas de catálogo y recomendaciones se ejecutan una sola vez.
+El esquema inicial ya incluye las columnas de la primera migración de recomendaciones. Las cargas de catálogo y recomendaciones se ejecutan una sola vez. El esquema actual incluye `usuarios.meta_litros_pp`, por lo que la instalación limpia no necesita `migracion_metas.sql`.
 
 ### Base existente
 
@@ -56,14 +57,16 @@ Identifica las migraciones aplicadas y el juego de recomendaciones ya cargado. C
 
 | Estado del esquema | Secuencia pendiente |
 | --- | --- |
-| El esquema histórico carece de `recomendaciones.ahorro_min` | Ejecuta `migracion_recomendaciones.sql` una vez. Carga el conjunto base de recomendaciones si todavía falta y continúa con la migración v2 y luego v3. |
-| Ya existen las columnas de ahorro y está cargado el conjunto base, pero falta completar la personalización | Ejecuta `migracion_recomendaciones_v2.sql` y luego `migracion_motor_v3.sql`. |
-| Las recomendaciones v2 ya están cargadas | Ejecuta solo `migracion_motor_v3.sql`. |
-| V3 ya está aplicada | El esquema está listo. La prueba de integración ejecuta v3 dos veces y compara las filas. |
+| El esquema histórico carece de `recomendaciones.ahorro_min` | Ejecuta `migracion_recomendaciones.sql` una vez. Carga el conjunto base de recomendaciones si todavía falta y continúa con la secuencia de la fila siguiente. |
+| Ya existen las columnas de ahorro y está cargado el conjunto base, pero falta completar la personalización | Ejecuta `migracion_recomendaciones_v2.sql`, luego la ruta de la fila siguiente. |
+| Las recomendaciones v2 ya están cargadas | Ejecuta `migracion_motor_v3.sql`, después `migracion_metas.sql` si falta la columna de meta y finalmente `migracion_coeficientes_v4.sql`. Omite los scripts que ya estén aplicados. |
+| V3 y metas ya están aplicadas | Ejecuta `migracion_coeficientes_v4.sql`. |
 
 Para un conjunto de recomendaciones modificado localmente, revisa las opciones y la unidad por uso antes de ejecutar v2. Su comprobación detiene la transacción si detecta ahorros cuantificados sin unidad de aplicación o referencias vacías a opciones del catálogo.
 
 La migración v3 amplía la precisión de los tres totales de `NUMERIC(10,2)` a `NUMERIC(14,2)` y conserva dos decimales. Añade campos separados para doble descarga, criterio, resultado JSONB y clave de guardado. Los valores reducidos y completos de los dos tipos de inodoro identificados se toman de las columnas de su propio catálogo. Las estimaciones previas mantienen los totales, las fechas, el nivel, el identificador y las respuestas originales. Sus rangos, criterio y desglose por tipo de descarga quedan nulos si no se guardaron. Programa la ejecución en una ventana donde se puedan adquirir bloqueos de tabla. [Referencia de ALTER TABLE en PostgreSQL 18](https://www.postgresql.org/docs/18/sql-altertable.html)
+
+V4 amplía los catálogos con unidades y modos de medición. Agrega campos de volumen por ciclo, kg por carga, caudal mínimo y máximo, número de dispositivos y grupos de emisores. Las filas previas conservan sus identificadores, respuestas y copias JSON. Las opciones comerciales publicadas identifican modelo y condiciones. Las referencias `OMS_2003`, `OMS_2020` y `PROPUESTA_PROYECTO` se conservan por separado. [Investigación del proyecto](Hyrax_Investigacion_Coeficientes_OMS2020.md)
 
 `reset.sql` está reservado para bases descartables y borra el esquema con sus datos.
 
@@ -77,6 +80,9 @@ La migración v3 amplía la precisión de los tres totales de `NUMERIC(10,2)` a 
 | `GET /api/estimaciones` | Requerida | Lista las estimaciones del usuario. |
 | `GET /api/estimaciones/:id` | Propietario | Devuelve la copia guardada y las respuestas disponibles. |
 | `PUT /api/estimaciones/:id` | Propietario | Recalcula y actualiza la estimación y sus respuestas en una sola transacción. Conserva identificador y fecha. |
+| `GET /api/estimaciones/respuestas` | Requerida | Hasta 200 registros recientes del usuario, ordenados de antiguo a nuevo, con desgloses guardados y respuestas disponibles. |
+| `GET /api/meta` | Requerida | Lee la meta del usuario en L/persona/día. |
+| `PUT /api/meta` | Requerida | Acepta `{ "meta": 90 }` para actualizar o `{ "meta": null }` para quitar. |
 | `GET /api/ping` | Pública | Confirma que Express responde. |
 
 El criterio puede ser `minimo`, `medio` o `maximo`. El predeterminado es `medio`. Las respuestas se agrupan en `ducha`, `lavado_ropa`, `lavado_trastes`, `sanitario` y `riego`. En sanitario simple envía `descargas_dia`. En sanitario doble envía `descargas_reducidas_dia` y `descargas_completas_dia`. Los campos de volumen solo se usan en métodos que lo requieren. Las frecuencias de ducha y descarga se expresan por persona. Las demás frecuencias corresponden al hogar.
@@ -90,13 +96,28 @@ Cada fórmula devuelve litros diarios para la actividad. Para el dato por person
 | Actividad | Conversión al consumo diario |
 | --- | --- |
 | Duchas | Personas × duchas semanales por persona × minutos por ducha × L/min ÷ 7. |
-| Lavadora | Cargas semanales del hogar × L/ciclo ÷ 7. |
+| Lavadora | Cargas semanales × L/ciclo ÷ 7. En la muestra PROFECO se usa L/kg × kg/ciclo. Cuando se mide el equipo, se usa el agua nueva total del ciclo. |
 | Trastes | Lavados diarios del hogar × L/lavado. La tarja llena usa el volumen indicado por la persona. |
 | Sanitario simple | Personas × descargas diarias por persona × L/descarga. |
 | Sanitario doble | Personas × suma de descargas reducidas y completas ponderadas por sus respectivos L/descarga. |
-| Riego | Riegos semanales × L/riego ÷ 7. En métodos de caudal, L/riego es minutos × L/min. En cubeta, el volumen viene de la respuesta. |
+| Riego | Riegos semanales × L/riego ÷ 7. Para caudal, usa minutos × L/min u horas × L/h. Multiplica por dispositivos solo si el caudal es individual. Suma los caudales de los grupos mixtos. |
 
-El simulador calcula la diferencia mensual al reducir el uso de la actividad principal y limita el ahorro al consumo base de esa actividad. Los temas sin fuente cuantitativa mantienen el valor nulo. Para actualizar un coeficiente, registra unidad, extremos, fuente y nota en el catálogo correspondiente. Verifica el alcance de la opción con las pruebas del motor y de la API antes de publicar.
+### Coeficientes incorporados
+
+| Opción | Valor y condición |
+| --- | --- |
+| Euromaid ETTW800 | 111 L/ciclo en programa Normal, lavado H y enjuague L. Si se modifican los enjuagues, se usa la medición del ciclo completo. |
+| Semiautomáticas de impulsor de la muestra PROFECO | 10.23–21.9 L/kg de la muestra histórica de 1998. La estimación requiere kg/carga. |
+| GEKA 51.5300 | 17, 24 y 30 L/min con válvula abierta a 1, 2 y 3 bar. El intervalo 17–30 usa 23.5 como punto medio. |
+| Hunter SRM | 1.4–16.7 L/min por aspersor según configuración. La boquilla 0.50 tiene 1.4–2.3 L/min entre 1.7 y 3.8 bar. |
+| Rain Bird Xeri-Bug | 2, 4 y 8 L/h por emisor según el modelo XB-05PC, XB-10PC o XB-20PC, a 1–3.5 bar. |
+| Medición directa | Volumen por ciclo o sesión, caudal total, caudal por dispositivo o suma de grupos de goteros. El máximo de 16 L/min a 4 bar del EWU-Aqua se muestra como referencia de ficha y no se aplica al cálculo. |
+
+[Fuentes, condiciones y valores de la investigación](Hyrax_Investigacion_Coeficientes_OMS2020.md)
+
+El API recibe `litros_ciclo_usuario` o `kg_por_ciclo` en lavadora según la opción. Para riego usa `caudal_min_usuario`, máximo opcional, `cantidad_dispositivos` o `grupos_emisores` con pares `cantidad` y `caudal_l_h`. Los límites de entrada son 2,000 L para volumen medido, 50 kg por carga para la extrapolación, 1,000 para caudal declarado en la unidad del método, 1,000 dispositivos y 20 grupos. Caben hasta dos decimales en volúmenes, tiempos y caudales. Los dispositivos se cuentan en enteros.
+
+El simulador calcula la diferencia mensual con el criterio seleccionado y el consumo base guardado. Las comparaciones de enjabonado, ciclos de lavado y cubeta requieren datos del escenario. El intervalo EPA de 20–50% exige una sustitución comparable de aspersión convencional por microirrigación. Los temas sin fuente cuantitativa mantienen el valor nulo. Para actualizar un coeficiente, registra unidad, extremos, fuente y nota en el catálogo correspondiente. Verifica el alcance de la opción con las pruebas del motor y de la API antes de publicar.
 
 ## Configuración de compilación
 

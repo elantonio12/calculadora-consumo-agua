@@ -2,6 +2,7 @@
 -- y en el documento "Investigación con fuentes", 5 dic 2026).
 -- PostgreSQL / Neon. Ejecutar una sola vez sobre una base vacía.
 -- Para una base existente, seguir la ruta incremental del manual técnico.
+-- Para instalación nueva completar los catálogos y migraciones v2, v3 y v4 en el orden documentado.
 --
 -- Convenciones de los catálogos de coeficientes:
 --   * litros_min / litros_max guardan el rango TAL COMO lo da el documento.

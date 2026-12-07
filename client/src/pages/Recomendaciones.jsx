@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import Icon from '../components/Icon.jsx';
-import { NOMBRES, ahorroMensual, LITROS_GARRAFON, recomendacionesPersonalizadas } from '../lib/calculo.js';
+import { NOMBRES, ahorroMensual, simularEscenario, LITROS_GARRAFON, recomendacionesPersonalizadas } from '../lib/calculo.js';
 import { fmt } from '../lib/formulario.js';
 
 const ICONO = { ducha: 'ducha', lavado_ropa: 'lavadora', lavado_trastes: 'trastes', sanitario: 'sanitario', riego: 'jardin' };
@@ -96,6 +96,61 @@ function Simulador({ mayor, form, resultado, cat }) {
   );
 }
 
+const CONDICION_ESCENARIO = {
+  ENJABONAR: 'Los minutos evitados todavía están incluidos en mi duración original.',
+  CARGA_COMPLETA: 'Comparo la misma cantidad de ropa, sin sobrecargar la lavadora.',
+  CUBETA: 'La cubeta cubre la misma tarea y demanda de agua de las plantas.',
+  MICROIRRIGACION: 'Comparo microirrigación con mi aspersión convencional para la misma zona y demanda de agua.',
+};
+
+function Escenario({ r, resultado, form }) {
+  const [datos, setDatos] = useState({});
+  const [salida, setSalida] = useState(null);
+  const [error, setError] = useState('');
+  function actualizar(clave, valor) {
+    setDatos((prev) => ({ ...prev, [clave]: valor }));
+    setSalida(null);
+    setError('');
+  }
+  function simular(ev) {
+    ev.preventDefault();
+    try {
+      setSalida(simularEscenario(resultado, form, r, datos));
+      setError('');
+    } catch (err) {
+      setSalida(null);
+      setError(err.message);
+    }
+  }
+  const numero = (clave, etiqueta, opcional = false) => <label className="campo">
+    <span className="campo__etiqueta campo__etiqueta--normal">{etiqueta}</span>
+    <span className="entrada"><input type="number" min="0" step="0.01" required={!opcional}
+      value={datos[clave] ?? ''} onChange={(ev) => actualizar(clave, ev.target.value)} /></span>
+  </label>;
+  return <article className="rec">
+    <h3 className="rec__titulo">{r.texto}</h3>
+    <form onSubmit={simular}>
+      {r.escenario === 'ENJABONAR' && numero('minutos', 'Minutos de flujo evitados por ducha')}
+      {r.escenario === 'CARGA_COMPLETA' && <>
+        {numero('ciclos', 'Ciclos propuestos por semana')}
+        {numero('litros', 'Litros del ciclo nuevo (opcional si no cambia)', true)}
+      </>}
+      {r.escenario === 'CUBETA' && numero('litros', 'Litros que usarías con cubeta por sesión')}
+      <label className="escenario__condicion">
+        <input type="checkbox" checked={datos.comparable ?? false} onChange={(ev) => actualizar('comparable', ev.target.checked)} />
+        {CONDICION_ESCENARIO[r.escenario]}
+      </label>
+      <button type="submit" className="btn btn--primario btn--mini">Calcular ahorro</button>
+    </form>
+    {error && <p className="campo__error" role="alert">{error}</p>}
+    {salida && <p className="rec__ahorro-mes" role="status">
+      <strong>{salida.ahorro != null ? fmt(salida.ahorro, 2) : fmt(salida.minimo, 2) + '–' + fmt(salida.maximo, 2)} L</strong> de ahorro al mes.
+      {salida.incremento > 0 && <> La alternativa consumiría {fmt(salida.incremento, 2)} L más al mes.</>}
+    </p>}
+    <p className="rec__fuente">{r.fuente}</p>
+  </article>;
+}
+
 export default function Recomendaciones({ cat, resultado, form }) {
 
   if (!resultado?.porActividad || !form) {
@@ -112,8 +167,8 @@ export default function Recomendaciones({ cat, resultado, form }) {
   }
 
   const mayor = resultado.actividad_mayor;
-  const { conCifra, sinCifra } = recomendacionesPersonalizadas(form, cat, resultado);
-  const consejoMayor = [...conCifra, ...sinCifra].find((r) => r.actividad === mayor);
+  const { conCifra, sinCifra, escenarios } = recomendacionesPersonalizadas(form, cat, resultado);
+  const consejoMayor = [...conCifra, ...sinCifra, ...escenarios].find((r) => r.actividad === mayor);
 
   return (
     <section className="pagina pagina--ancha">
@@ -143,6 +198,12 @@ export default function Recomendaciones({ cat, resultado, form }) {
 
       {mayor && <Simulador key={mayor + JSON.stringify(form)} mayor={mayor} form={form} resultado={resultado} cat={cat} />}
 
+      {escenarios.length > 0 && <>
+        <h2 className="subtitulo">Compara cambios de hábito</h2>
+        <div className="recs">{escenarios.filter((r) => CONDICION_ESCENARIO[r.escenario]).map((r) => (
+          <Escenario key={r.id + ':' + JSON.stringify(form)} r={r} resultado={resultado} form={form} />
+        ))}</div>
+      </>}
       {sinCifra.length > 0 && (
         <>
           <h2 className="subtitulo">Otros hábitos que ayudan</h2>

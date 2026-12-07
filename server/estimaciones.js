@@ -14,12 +14,13 @@ async function guardarRespuestas(tx, id, f, cat) {
   const cubeta = metodoRiego.pide_volumen;
   const respuestas = [
     ['ducha', { id_tipo_regadera: d.regadera, frecuencia_semanal: d.frecuencia, duracion_min: d.duracion }],
-    ['lavado_ropa', { id_tipo_lavadora: l.tipo, cargas_semana: l.cargas }],
+    ['lavado_ropa', { id_tipo_lavadora: l.tipo, cargas_semana: l.cargas, litros_ciclo_usuario: l.volumen, kg_por_ciclo: l.kg }],
     ['lavado_trastes', { id_metodo_trastes: t.metodo, frecuencia_diaria: t.veces, volumen_usuario_l: tarja ? t.volumen : null }],
     ['descarga_sanitario', { id_tipo_sanitario: s.tipo, descargas_dia: doble ? s.reducidas + s.completas : s.descargas,
       descargas_reducidas_dia: doble ? s.reducidas : null, descargas_completas_dia: doble ? s.completas : null }],
     ['riego', { id_metodo_riego: g.metodo, frecuencia_semanal: g.veces, duracion_min: cubeta || metodoRiego.unidad === 'L/uso' ? 0 : g.duracion,
-      volumen_usuario_l: cubeta ? g.volumen : null }],
+      volumen_usuario_l: cubeta ? g.volumen : null, caudal_min_usuario: g.caudalMin, caudal_max_usuario: g.caudalMax,
+      cantidad_dispositivos: g.cantidad, grupos_emisores: g.grupos == null ? null : JSON.stringify(g.grupos.map(({ cantidad, caudal }) => ({ cantidad, caudal_l_h: caudal }))) }],
   ];
   for (const [tabla, datos] of respuestas) {
     const columnas = Object.keys(datos);
@@ -36,10 +37,13 @@ const SELECT_DETALLE = `SELECT e.id_estimacion, e.fecha, e.num_personas, e.litro
                 e.litros_mes::float8, e.actividad_mayor, e.nivel, e.criterio, e.resultado,
                 jsonb_build_object(
                   'ducha', to_jsonb(d) - 'id_ducha' - 'id_estimacion',
-                  'lavado_ropa', to_jsonb(l) - 'id_lavado_ropa' - 'id_estimacion',
+                  'lavado_ropa', (to_jsonb(l) - 'id_lavado_ropa' - 'id_estimacion') -
+                    ARRAY(SELECT k FROM jsonb_each(to_jsonb(l)) AS campo(k, v) WHERE v = 'null'::jsonb),
                   'lavado_trastes', to_jsonb(t) - 'id_lavado_trastes' - 'id_estimacion',
                   'sanitario', jsonb_strip_nulls(to_jsonb(s) - 'id_descarga' - 'id_estimacion'),
-                  'riego', to_jsonb(g) - 'id_riego' - 'id_estimacion'
+                  'riego', (to_jsonb(g) - 'id_riego' - 'id_estimacion') -
+                    ARRAY(SELECT k FROM jsonb_each(to_jsonb(g)) AS campo(k, v)
+                          WHERE v = 'null'::jsonb AND k <> 'volumen_usuario_l')
                 ) AS respuestas
            FROM estimaciones e
            LEFT JOIN ducha d USING (id_estimacion)

@@ -76,7 +76,7 @@ export default function Resultados({ resultado, usuario, estadoGuardado, onGuard
               <span>0-{bajoMax} L</span><span>{bajoMax}-{moderadoMax} L</span><span>+{moderadoMax} L</span>
             </div>
             <p className="nivel__nota">
-              Escala propuesta por este proyecto a partir de los niveles de servicio de la OMS (2003); no es una norma oficial. Cifras en litros por persona al día.
+              Clasificación orientativa de Hyrax en litros por persona al día. Los niveles de servicio de la OMS describen acceso al agua y se consultan por separado.
             </p>
             </>}
             {nivel === 'BAJO' && (
@@ -103,6 +103,17 @@ export default function Resultados({ resultado, usuario, estadoGuardado, onGuard
           </div> : <p className="cifra__sub">El registro original conserva los totales. El desglose y los rangos están disponibles al recalcular.</p>}
         </article>
       </div>
+
+      {resultado.referenciasServicio?.length > 0 && <details className="tarjeta referencias-oms">
+        <summary>Acceso al agua según la OMS (2020)</summary>
+        <p className="nivel__nota">Estos niveles describen acceso y disponibilidad. No son metas de ahorro ni límites de consumo doméstico.</p>
+        <dl>
+          {resultado.referenciasServicio.map((r) => <div key={r.nivel}>
+            <dt><strong>{r.nivel}</strong></dt><dd>{r.nota}</dd>
+          </div>)}
+        </dl>
+        <a href="https://www.who.int/publications/i/item/9789240015241" target="_blank" rel="noreferrer">Consultar la referencia de la OMS</a>
+      </details>}
 
       <div className="barra-guardar">
         <div className="barra-guardar__texto">

@@ -1,4 +1,5 @@
-import { CRITERIOS } from '../lib/calculo.js';
+import { useState } from 'react';
+import { CRITERIOS, caudalMedido, LIMITES } from '../lib/calculo.js';
 import Icon from '../components/Icon.jsx';
 import { PASOS, validarPaso, fmtFecha } from '../lib/formulario.js';
 
@@ -8,7 +9,7 @@ function Numero({ id, etiqueta, valor, onChange, unidad, ayuda, error, min = 0, 
     <div className="campo">
       <label className="campo__etiqueta campo__etiqueta--normal" htmlFor={id}>{etiqueta}</label>
       <div className={`entrada entrada--numero ${error ? 'entrada--error' : ''}`}>
-        <input id={id} type="number" inputMode="decimal" min={min} step={step} value={valor}
+        <input id={id} type="number" inputMode="decimal" min={min} step={step} value={valor ?? ''}
           onChange={(e) => onChange(e.target.value)} aria-invalid={error ? 'true' : undefined}
           aria-describedby={`${id}-nota`} />
         <span className="entrada__unidad">{unidad}</span>
@@ -28,7 +29,7 @@ const rangoTexto = (o, unidad) => {
 // Lista desplegable con el rango y la fuente de la opción elegida (cada valor lleva su fuente).
 function Seleccion({ id, etiqueta, valor, onChange, opciones, unidad, error }) {
   const op = opciones.find((o) => String(o.id) === String(valor));
-  const detalle = !op ? '' : op.pide_volumen ? 'Sin cifra oficial: tú indicas el volumen.'
+  const detalle = !op ? '' : op.pide_volumen || op.medicion ? 'Medición declarada por ti.'
     : `${rangoTexto(op, op.unidad || unidad)} · ${op.fuente}${op.anio ? ` (${op.anio})` : ''}`;
   return (
     <div className="campo">
@@ -40,14 +41,57 @@ function Seleccion({ id, etiqueta, valor, onChange, opciones, unidad, error }) {
         </select>
       </div>
       <p className={error ? 'campo__error' : 'campo__ayuda'} id={`${id}-nota`} title={op?.nota || undefined}>{error || detalle || ' '}</p>
+      {op?.tipo_dato && op.nota && <p className="campo__ayuda">{op.nota}</p>}
     </div>
   );
+}
+
+function MedirCaudal({ unidad, onMedir }) {
+  const [litros, setLitros] = useState('');
+  const [segundos, setSegundos] = useState('');
+  const [error, setError] = useState('');
+  function medir() {
+    try {
+      onMedir(String(caudalMedido(litros, segundos, unidad === 'L/h')));
+      setError('');
+    } catch (err) {
+      setError(err.message);
+    }
+  }
+  return <details className="campo campos-extendidos">
+    <summary>Medir caudal con recipiente y cronómetro</summary>
+    <p className="campo__ayuda">Usa la apertura habitual. Repite la medición para obtener un mínimo y un máximo. Si mediste toda la zona, selecciona el método de caudal total.</p>
+    <Numero id="m-litros" etiqueta="Volumen del recipiente" valor={litros} onChange={setLitros} unidad="L" />
+    <Numero id="m-segundos" etiqueta="Tiempo de llenado" valor={segundos} onChange={setSegundos} unidad="s" />
+    <button type="button" className="btn btn--suave btn--mini" onClick={medir}>Usar caudal medido ({unidad})</button>
+    {error && <p role="alert" className="campo__error">{error}</p>}
+  </details>;
+}
+
+function GruposRiego({ grupos, onChange, errores }) {
+  const editar = (i, campo, valor) => onChange(grupos.map((g, n) => n === i ? { ...g, [campo]: valor } : g));
+  return <fieldset className="campos-extendidos">
+    <legend>Grupos de goteros con el mismo caudal</legend>
+    {grupos.map((g, i) => <div className="grupo-riego" key={i}>
+      <Numero id={'r-grupo-cantidad-' + i} etiqueta={'Goteros del grupo ' + (i + 1)} valor={g.cantidad}
+        onChange={(v) => editar(i, 'cantidad', v)} unidad="goteros" min={1} step={1} error={errores['riego.grupo.cantidad.' + i]} />
+      <Numero id={'r-grupo-caudal-' + i} etiqueta={'Caudal por gotero del grupo ' + (i + 1)} valor={g.caudal}
+        onChange={(v) => editar(i, 'caudal', v)} unidad="L/h" error={errores['riego.grupo.caudal.' + i]} />
+      <button type="button" className="btn btn--suave btn--mini" onClick={() => onChange(grupos.filter((_, n) => n !== i))}>Quitar grupo {i + 1}</button>
+    </div>)}
+    <button type="button" className="btn btn--contorno btn--mini" disabled={grupos.length >= LIMITES.grupos}
+      onClick={() => onChange([...grupos, { cantidad: '', caudal: '' }])}>Agregar grupo</button>
+    {errores['riego.grupos'] && <p role="alert" className="campo__error">{errores['riego.grupos']}</p>}
+  </fieldset>;
 }
 
 export default function Calculadora({ cat, form, setForm, paso, setPaso, errores, setErrores, onCalcular, calculando, editando, ultima, avisoUltima, onUsarUltima, onOcultarUltima }) {
   const actual = PASOS[paso];
   const set = (grupo, campo) => (v) => setForm((f) => (grupo ? { ...f, [grupo]: { ...f[grupo], [campo]: v } } : { ...f, [campo]: v }));
   const e = errores;
+  const cambiarRiego = (metodo) => setForm((f) => ({
+    ...f, riego: { ...f.riego, metodo, volumen: '', caudalMin: '', caudalMax: '', cantidad: '', grupos: [] },
+  }));
 
   function avanzar() {
     const err = validarPaso(actual.clave, form, cat);
@@ -63,14 +107,15 @@ export default function Calculadora({ cat, form, setForm, paso, setPaso, errores
     setForm((f) => {
       const g = { ...f };
       if (actual.clave === 'ducha') { g.personas = ''; g.ducha = { ...f.ducha, frecuencia: '', duracion: '' }; }
-      if (actual.clave === 'lavado_ropa') g.ropa = { ...f.ropa, cargas: '' };
+      if (actual.clave === 'lavado_ropa') g.ropa = { ...f.ropa, cargas: '', volumen: '', kg: '' };
       if (actual.clave === 'lavado_trastes') g.trastes = { ...f.trastes, veces: '', volumen: '' };
       if (actual.clave === 'sanitario') g.sanitario = { ...f.sanitario, descargas: '', reducidas: '', completas: '' };
-      if (actual.clave === 'riego') g.riego = { ...f.riego, veces: '', duracion: '', volumen: '' };
+      if (actual.clave === 'riego') g.riego = { ...f.riego, veces: '', duracion: '', volumen: '', caudalMin: '', caudalMax: '', cantidad: '', grupos: [] };
       return g;
     });
   }
 
+  const opLavadora = cat.lavadoras.find((o) => String(o.id) === String(form.ropa.tipo));
   const opTrastes = cat.trastes.find((o) => String(o.id) === String(form.trastes.metodo));
   const opSanitario = cat.sanitarios.find((o) => String(o.id) === String(form.sanitario.tipo));
   const opRiego = cat.riego.find((o) => String(o.id) === String(form.riego.metodo));
@@ -140,6 +185,10 @@ export default function Calculadora({ cat, form, setForm, paso, setPaso, errores
             <>
               <Numero id="l-cargas" etiqueta="¿Cuántas cargas lavan por semana?" valor={form.ropa.cargas} onChange={set('ropa', 'cargas')} unidad="cargas" error={e['ropa.cargas']} />
               <Seleccion id="l-tipo" etiqueta="Tipo de lavadora" valor={form.ropa.tipo} onChange={set('ropa', 'tipo')} opciones={cat.lavadoras} unidad="L/ciclo" error={e['ropa.tipo']} />
+              {opLavadora?.medicion && <Numero id="l-vol" etiqueta="Agua nueva en el ciclo completo" valor={form.ropa.volumen}
+                onChange={set('ropa', 'volumen')} unidad="L/ciclo" error={e['ropa.volumen']} />}
+              {opLavadora?.unidad === 'L/kg' && <Numero id="l-kg" etiqueta="Peso medio de la ropa por carga" valor={form.ropa.kg}
+                onChange={set('ropa', 'kg')} unidad="kg" error={e['ropa.kg']} />}
             </>
           )}
           {actual.clave === 'lavado_trastes' && (
@@ -168,11 +217,21 @@ export default function Calculadora({ cat, form, setForm, paso, setPaso, errores
             <>
               <Numero id="r-veces" etiqueta="¿Cuántas veces riegas por semana?" valor={form.riego.veces} onChange={set('riego', 'veces')} unidad="veces" error={e['riego.veces']} />
               {opRiego?.pide_volumen ? (
-                <Numero id="r-vol" etiqueta="Litros que usas en cada riego" valor={form.riego.volumen} onChange={set('riego', 'volumen')} unidad="litros" ayuda="Número de cubetas por el volumen de tu cubeta." error={e['riego.volumen']} />
+                <Numero id="r-vol" etiqueta="Litros que usas en cada riego" valor={form.riego.volumen} onChange={set('riego', 'volumen')} unidad="litros" ayuda="Suma los litros de los llenados completos y parciales." error={e['riego.volumen']} />
               ) : opRiego?.unidad !== 'L/uso' && (
                 <Numero id="r-dur" etiqueta="Duración promedio de riego" valor={form.riego.duracion} onChange={set('riego', 'duracion')} unidad="minutos" error={e['riego.duracion']} />
               )}
-              <Seleccion id="r-metodo" etiqueta="Método de riego" valor={form.riego.metodo} onChange={set('riego', 'metodo')} opciones={cat.riego} unidad="L/min" error={e['riego.metodo']} />
+              <Seleccion id="r-metodo" etiqueta="Método de riego" valor={form.riego.metodo} onChange={cambiarRiego} opciones={cat.riego} unidad="L/min" error={e['riego.metodo']} />
+              {['ASPERSOR', 'EMISOR'].includes(opRiego?.alcance) && <Numero id="r-cantidad" etiqueta={opRiego.alcance === 'ASPERSOR' ? 'Cantidad de aspersores' : 'Cantidad de goteros'}
+                valor={form.riego.cantidad} onChange={set('riego', 'cantidad')} unidad="unidades" min={1} step={1} error={e['riego.cantidad']} />}
+              {opRiego?.alcance === 'MIXTO' && <GruposRiego grupos={form.riego.grupos ?? []} onChange={set('riego', 'grupos')} errores={e} />}
+              {opRiego?.medicion && opRiego.unidad !== 'L/uso' && opRiego.alcance !== 'MIXTO' && <>
+                <Numero id="r-caudal" etiqueta={opRiego.alcance === 'TOTAL' ? 'Caudal medido total' : 'Caudal medido por dispositivo'}
+                  valor={form.riego.caudalMin} onChange={set('riego', 'caudalMin')} unidad={opRiego.unidad} error={e['riego.caudalMin']} />
+                <Numero id="r-caudal-max" etiqueta="Caudal máximo medido (opcional)" valor={form.riego.caudalMax}
+                  onChange={set('riego', 'caudalMax')} unidad={opRiego.unidad} error={e['riego.caudalMax']} />
+                <MedirCaudal key={opRiego.id} unidad={opRiego.unidad} onMedir={set('riego', 'caudalMin')} />
+              </>}
               <div className="campo">
                 <label className="campo__etiqueta campo__etiqueta--normal" htmlFor="criterio">Criterio de estimación</label>
                 <div className="entrada entrada--select">

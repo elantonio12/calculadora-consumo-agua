@@ -182,3 +182,26 @@ test('el simulador usa el consumo seleccionado y limita ahorros para cualquier a
     assert.equal(ahorroMensual(r, actividad, 0, 0), 0);
   }
 });
+
+test('medir caudal distingue minutos y horas', async () => {
+  const { caudalMedido } = await import('./calculo.js');
+  assert.equal(caudalMedido(10, 40), 15);
+  assert.equal(caudalMedido(1, 60, true), 60);
+  assert.throws(() => caudalMedido(10, 0));
+});
+
+test('simula ahorros condicionados, límites e incrementos a partir del resultado guardado', async () => {
+  const { simularEscenario } = await import('./calculo.js');
+  const f = form();
+  const r = calcular(f, cat);
+  const simular = (actividad, escenario, datos, porcentajes = {}) =>
+    simularEscenario(r, f, { actividad, escenario, ...porcentajes }, datos);
+  assert.equal(simular('ducha', 'ENJABONAR', { minutos: 2, comparable: true }).ahorro, 840);
+  assert.throws(() => simular('ducha', 'ENJABONAR', { minutos: 12, comparable: true }));
+  assert.throws(() => simular('ducha', 'ENJABONAR', { minutos: 2 }));
+  assert.ok(Math.abs(simular('lavado_ropa', 'CARGA_COMPLETA', { ciclos: 6, comparable: true }).ahorro - 85 * 30 / 7) < 0.001);
+  assert.deepEqual(simular('riego', 'CUBETA', { litros: 35, comparable: true }), { ahorro: 0, incremento: 150 });
+  assert.throws(() => simular('riego', 'MICROIRRIGACION', {}, { ahorro_min: 20, ahorro_max: 50 }));
+  assert.deepEqual(simular('riego', 'MICROIRRIGACION', { comparable: true }, { ahorro_min: 20, ahorro_max: 50 }),
+    { minimo: 180, maximo: 450, incremento: 0 });
+});

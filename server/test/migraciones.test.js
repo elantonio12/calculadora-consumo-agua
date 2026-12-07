@@ -7,6 +7,7 @@ const crearApp = require('../app');
 const leer = (nombre) => fs.readFileSync(path.join(__dirname, '..', 'db', nombre), 'utf8');
 const v2 = 'migracion_recomendaciones_v2.sql';
 const v3 = 'migracion_motor_v3.sql';
+const v4 = 'migracion_coeficientes_v4.sql';
 
 let pg;
 beforeAll(async () => {
@@ -15,7 +16,8 @@ beforeAll(async () => {
 }, 20000);
 afterAll(() => pg.close());
 
-test('actualiza una base con historial, conserva filas y permite repetir v3', async () => {
+test('actualiza una base con historial, conserva filas y permite repetir v3 y v4', async () => {
+  await pg.exec('ALTER TABLE usuarios DROP COLUMN meta_litros_pp'); // Esquema instalado antes de las metas.
   const db = { query: pg.query.bind(pg), transaction: pg.transaction.bind(pg) };
   const app = crearApp({ db, isProd: false, sessionSecret: 'secreto-de-prueba' });
   const registro = await request(app).post('/api/auth/registro')
@@ -73,6 +75,21 @@ test('actualiza una base con historial, conserva filas y permite repetir v3', as
   expect(primera.descarga_sanitario[0]).toMatchObject({
     descargas_dia: 7.25, descargas_reducidas_dia: null, descargas_completas_dia: null,
   });
+
+  const previasV4 = await capturar();
+  await pg.exec(leer('migracion_metas.sql'));
+  await pg.exec('UPDATE usuarios SET meta_litros_pp = 75');
+  const catalogoAnterior = (await pg.query('SELECT id_tipo_lavadora, nombre, litros_min, litros_max FROM tipo_lavadora ORDER BY id_tipo_lavadora')).rows;
+  await pg.exec(leer(v4));
+  const migradas = await capturar();
+  await pg.exec(leer(v4));
+  expect(await capturar()).toEqual(migradas);
+  expect(migradas.usuarios[0].meta_litros_pp).toBe(75);
+  expect(migradas.estimaciones).toEqual(previasV4.estimaciones);
+  expect(migradas.estimacion_recomendacion).toEqual(previasV4.estimacion_recomendacion);
+  expect(migradas.lavado_ropa[0]).toMatchObject({ ...previasV4.lavado_ropa[0], litros_ciclo_usuario: null, kg_por_ciclo: null });
+  expect(migradas.riego[0]).toMatchObject({ ...previasV4.riego[0], grupos_emisores: null, cantidad_dispositivos: null });
+  expect((await pg.query('SELECT id_tipo_lavadora, nombre, litros_min, litros_max FROM tipo_lavadora ORDER BY id_tipo_lavadora')).rows.slice(0, catalogoAnterior.length)).toEqual(catalogoAnterior);
 
   const detalle = await request(app).get('/api/estimaciones/1').set('Cookie', cookie);
   expect(detalle.status).toBe(200);

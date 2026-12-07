@@ -57,12 +57,14 @@ function usosAlMes(porUso, f, cat) {
 export function recomendacionesPersonalizadas(f, cat, resultado) {
   const conCifra = [];
   const sinCifra = [];
+  const escenarios = [];
   for (const r of cat.recomendaciones || []) {
     const act = r.actividad;
     const elegida = Number(OPCION[act]?.(f));
     if (r.aplica_ids && !r.aplica_ids.map(Number).includes(elegida)) continue; // no es tu caso
     const consumoMes = (resultado.porActividad[act] || 0) * DIAS_MES;
     if (consumoMes <= 0) continue; // no realizas esta actividad
+    if (r.escenario) { escenarios.push(r); continue; }
 
     const max = r.ahorro_max == null ? null : Number(r.ahorro_max);
     const min = r.ahorro_min == null ? null : Number(r.ahorro_min);
@@ -91,5 +93,5 @@ export function recomendacionesPersonalizadas(f, cat, resultado) {
   conCifra.sort((a, b) => b.ahorroMesMax - a.ahorroMesMax);
   const mayor = resultado.actividad_mayor;
   sinCifra.sort((a, b) => (b.actividad === mayor) - (a.actividad === mayor));
-  return { conCifra, sinCifra };
+  return { conCifra, sinCifra, escenarios };
 }

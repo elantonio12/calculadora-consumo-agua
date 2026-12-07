@@ -39,6 +39,44 @@ export function clasificar(porPersona, cat) {
   return 'ALTO';
 }
 
+export const LIMITES = { volumen: 2000, kg: 50, caudal: 1000, dispositivos: 1000, grupos: 20 };
+
+export function caudalMedido(volumen, segundos, porHora = false) {
+  const v = cantidad(volumen, 'Volumen del recipiente', LIMITES.volumen, 0.01);
+  const t = cantidad(segundos, 'Segundos de medición', 3600, 0.01);
+  const caudal = Math.round((porHora ? 3600 : 60) * v / t * 100) / 100;
+  return cantidad(caudal, 'Caudal medido', LIMITES.caudal, 0.01);
+}
+
+function consumoRiego(g, metodo, sesiones) {
+  if (metodo.pide_volumen) {
+    return Array(2).fill(sesiones * cantidad(g.volumen, 'Volumen por sesión', LIMITES.volumen, 0.01));
+  }
+  if (metodo.unidad === 'L/uso') return coeficiente(metodo.litros_min, metodo.litros_max).map((v) => v * sesiones);
+  const minutos = cantidad(g.duracion, 'Minutos de riego', 1440);
+  const medir = (v) => cantidad(v, 'Caudal medido', LIMITES.caudal, 0.01);
+  const contar = (v) => cantidad(v, 'Cantidad de dispositivos', LIMITES.dispositivos, 1, true);
+  const factor = sesiones * minutos / (metodo.unidad === 'L/h' ? 60 : 1);
+
+  if (metodo.alcance === 'MIXTO') {
+    const grupos = g.grupos;
+    if (!Array.isArray(grupos) || grupos.length < 1 || grupos.length > LIMITES.grupos) {
+      throw new EntradaInvalida('Indica de 1 a 20 grupos de emisores');
+    }
+    const cantidades = grupos.map((grupo) => contar(grupo?.cantidad));
+    contar(cantidades.reduce((suma, n) => suma + n, 0));
+    const total = grupos.reduce((suma, grupo, i) => suma + cantidades[i] * medir(grupo?.caudal), 0);
+    return Array(2).fill(total * factor);
+  }
+  const dispositivos = ['ASPERSOR', 'EMISOR'].includes(metodo.alcance) ? contar(g.cantidad) : 1;
+  const min = metodo.medicion ? medir(g.caudalMin) : metodo.litros_min;
+  const max = metodo.medicion
+    ? (g.caudalMax == null || g.caudalMax === '' ? min : medir(g.caudalMax))
+    : metodo.litros_max;
+  if (metodo.medicion && max < min) throw new EntradaInvalida('El caudal máximo debe ser mayor o igual al mínimo');
+  return coeficiente(min, max).map((v) => v * factor * dispositivos);
+}
+
 export function calcular(f, cat, criterio = f?.criterio === undefined ? 'medio' : f.criterio) {
   if (typeof criterio !== 'string' || !Object.hasOwn(CRITERIOS, criterio)) throw new EntradaInvalida('Criterio inválido');
   const opcion = (lista, id) => {
@@ -67,13 +105,17 @@ export function calcular(f, cat, criterio = f?.criterio === undefined ? 'medio' 
   }
   const lavados = cantidad(t.veces, 'Lavados de trastes diarios', 100);
   const riegos = cantidad(g.veces, 'Riegos semanales', 100) / 7;
+  const ciclos = cantidad(l.cargas, 'Cargas semanales', 200) / 7;
+  const porCarga = lav.medicion
+    ? Array(2).fill(volumen(l.volumen))
+    : coeficiente(lav.litros_min, lav.litros_max);
+  const kilos = lav.unidad === 'L/kg' ? cantidad(l.kg, 'Kg por carga', LIMITES.kg, 0.01) : 1;
   const diarios = {
     ducha: multiplicar(reg, personas * cantidad(d.frecuencia, 'Duchas semanales', 100) * cantidad(d.duracion, 'Minutos de ducha', 600) / 7),
-    lavado_ropa: multiplicar(lav, cantidad(l.cargas, 'Cargas semanales', 200) / 7),
+    lavado_ropa: porCarga.map((v) => v * kilos * ciclos),
     lavado_trastes: tra.pide_volumen ? Array(2).fill(lavados * volumen(t.volumen)) : multiplicar(tra, lavados),
     sanitario,
-    riego: rie.pide_volumen ? Array(2).fill(riegos * volumen(g.volumen)) :
-      multiplicar(rie, riegos * (rie.unidad === 'L/uso' ? 1 : cantidad(g.duracion, 'Minutos de riego', 1440))),
+    riego: consumoRiego(g, rie, riegos),
   };
   const rango = ([minimo, maximo], factor) => ({
     minimo: minimo * factor, medio: (minimo + maximo) / 2 * factor, maximo: maximo * factor,
@@ -90,7 +132,8 @@ export function calcular(f, cat, criterio = f?.criterio === undefined ? 'medio' 
   const porcentajes = Object.fromEntries(ACTIVIDADES.map((a) => [a, litros_dia ? porActividad[a] / litros_dia * 100 : 0]));
   const actividad_mayor = litros_dia ? ACTIVIDADES.reduce((m, a) => porActividad[a] > porActividad[m] ? a : m) : null;
   return { criterio, periodos, porActividad, litros_dia, por_persona, porcentajes, actividad_mayor,
-    nivel: clasificar(por_persona, cat), umbrales: umbrales(cat) };
+    nivel: clasificar(por_persona, cat), umbrales: umbrales(cat),
+    referenciasServicio: (cat.referencias || []).filter((r) => r.esquema === 'OMS_2020') };
 }
 
 export function ahorroMensual(resultado, actividad, usoActual, usoNuevo) {
@@ -98,4 +141,39 @@ export function ahorroMensual(resultado, actividad, usoActual, usoNuevo) {
   if (!Number.isFinite(usoActual) || usoActual <= 0 || !Number.isFinite(usoNuevo)) return 0;
   const reduccion = Math.max(0, Math.min(1, (usoActual - usoNuevo) / usoActual));
   return consumo * reduccion;
+}
+
+export function simularEscenario(resultado, f, escenario, datos) {
+  const base = resultado.periodos?.mes.porActividad[escenario.actividad]?.[resultado.criterio];
+  if (!Number.isFinite(base) || base <= 0) throw new EntradaInvalida('Falta un consumo base guardado para esta actividad');
+  if (escenario.escenario === 'ENJABONAR') {
+    if (!datos.comparable) throw new EntradaInvalida('Confirma que ese tiempo está incluido en la duración original');
+    const duracion = Number(f.ducha.duracion);
+    const minutos = cantidad(datos.minutos, 'Minutos de flujo evitados', duracion);
+    const ahorro = ahorroMensual(resultado, 'ducha', duracion, duracion - minutos);
+    return { ahorro, incremento: 0 };
+  }
+  if (!datos.comparable) throw new EntradaInvalida('Confirma que las dos opciones cubren la misma tarea');
+  let alternativo;
+  switch (escenario.escenario) {
+    case 'CARGA_COMPLETA': {
+      const ciclos = Number(f.ropa.cargas);
+      const ciclosNuevos = cantidad(datos.ciclos, 'Ciclos propuestos por semana', 200);
+      const porCiclo = base * 7 / (DIAS_MES * ciclos);
+      const litrosNuevos = datos.litros == null || datos.litros === '' ? porCiclo
+        : cantidad(datos.litros, 'Litros medidos por ciclo nuevo', LIMITES.volumen, 0.01);
+      alternativo = ciclosNuevos * litrosNuevos * DIAS_MES / 7;
+      break;
+    }
+    case 'CUBETA':
+      alternativo = cantidad(datos.litros, 'Litros por sesión con cubeta', LIMITES.volumen, 0.01) * Number(f.riego.veces) * DIAS_MES / 7;
+      break;
+    case 'MICROIRRIGACION': {
+      const minimo = cantidad(escenario.ahorro_min, 'Porcentaje mínimo', 100);
+      const maximo = cantidad(escenario.ahorro_max, 'Porcentaje máximo', 100, minimo);
+      return { minimo: base * minimo / 100, maximo: base * maximo / 100, incremento: 0 };
+    }
+    default: throw new EntradaInvalida('Escenario desconocido');
+  }
+  return { ahorro: Math.max(0, Math.min(base, base - alternativo)), incremento: Math.max(0, alternativo - base) };
 }

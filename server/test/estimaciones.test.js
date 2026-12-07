@@ -11,7 +11,7 @@ const cookieDe = (res) => res.headers['set-cookie'].find((c) => c.startsWith('si
 
 beforeAll(async () => {
   pg = new PGlite();
-  for (const f of ['schema.sql', 'seed_catalogos.sql', 'seed_recomendaciones.sql', 'migracion_recomendaciones_v2.sql', 'migracion_motor_v3.sql']) await pg.exec(leer(f));
+  for (const f of ['schema.sql', 'seed_catalogos.sql', 'seed_recomendaciones.sql', 'migracion_recomendaciones_v2.sql', 'migracion_motor_v3.sql', 'migracion_metas.sql', 'migracion_coeficientes_v4.sql']) await pg.exec(leer(f));
   app = crearApp({ db, isProd: false, sessionSecret: 'secreto-de-prueba' });
   cat = (await request(app).get('/api/catalogos')).body;
   cookie = cookieDe(await request(app).post('/api/auth/registro').send({ nombre: 'A', correo: 'a@x.com', contrasena: 'clave-segura-1' }));
@@ -31,17 +31,21 @@ const cuerpo = () => ({
 });
 
 describe('GET /api/catalogos', () => {
-  test('no ofrece pendientes ni ejemplos comerciales, salvo los que piden volumen', () => {
-    for (const lista of [cat.regaderas, cat.lavadoras, cat.sanitarios]) {
+  test('distingue datos medidos, referencias, modelos comerciales explícitos y OMS 2020', () => {
+    for (const lista of [cat.regaderas, cat.sanitarios]) {
       expect(lista.length).toBeGreaterThan(0);
       expect(lista.every((o) => o.litros_min !== null && o.origen !== 'FABRICANTE')).toBe(true);
     }
     expect(cat.trastes.filter((o) => o.pide_volumen)).toHaveLength(1);
     expect(cat.trastes.some((o) => o.origen === 'FABRICANTE')).toBe(false);
-    expect(cat.riego.filter((o) => o.pide_volumen)).toHaveLength(1); // cubeta de jardín
-    expect(cat.riego.every((o) => o.unidad === 'L/min' || o.pide_volumen)).toBe(true);
+    expect(cat.riego.filter((o) => o.pide_volumen)).toHaveLength(2);
+    expect(cat.riego.every((o) => o.litros_min !== null || o.medicion)).toBe(true);
+    expect(cat.lavadoras.some((o) => o.medicion && o.litros_min === null)).toBe(true);
+    expect([...cat.lavadoras, ...cat.riego].filter((o) => o.origen === 'FABRICANTE').every((o) => o.modelo_publicado)).toBe(true);
+    expect(cat.referencias.filter((r) => r.esquema === 'OMS_2020')).toHaveLength(4);
     expect(cat.referencias.some((r) => r.esquema === 'PROPUESTA_PROYECTO')).toBe(true);
-    expect(cat.recomendaciones.length).toBe(19);
+    expect(cat.recomendaciones.length).toBe(20);
+    expect(cat.recomendaciones.find((o) => o.escenario === 'MICROIRRIGACION')).toMatchObject({ aplica_ids: cat.riego.filter((o) => o.aspersion_convencional).map((o) => o.id) });
     // cada recomendación con cifra sabe a qué se refiere y a quién aplica
     expect(cat.recomendaciones.filter((r) => r.ahorro_max != null).every((r) => r.por_uso)).toBe(true);
     const acortar = cat.recomendaciones.filter((r) => r.texto === 'Acorta tu ducha 5 minutos.');
@@ -250,5 +254,72 @@ describe('/api/meta', () => {
       expect((await request(app).put('/api/meta').set('Cookie', cookie).send({ meta })).status).toBe(400);
     }
     expect((await request(app).put('/api/meta').send({ meta: 90 })).status).toBe(401);
+  });
+});
+
+describe('coeficientes documentados y mediciones propias', () => {
+  const calcular = (datos) => request(app).post('/api/calcular').send(datos);
+  const id = (lista, prefijo) => lista.find((o) => o.nombre.startsWith(prefijo)).id;
+  test('reproduce los casos documentados y separa las referencias de servicio', async () => {
+    const casos = [
+      ['GEKA 51.5300,', 10, 2, {}, [340, 470, 600]],
+      ['Aspersor Hunter SRM (familia', 10, 2, { cantidad_dispositivos: 2 }, [56, 362, 668]],
+      ['Rain Bird Xeri-Bug XB-10PC', 30, 3, { cantidad_dispositivos: 10 }, [60, 60, 60]],
+    ];
+    for (const [modelo, duracion_min, frecuencia_semanal, campos, semanal] of casos) {
+      const datos = cuerpo();
+      datos.respuestas.riego = { id_metodo_riego: id(cat.riego, modelo), duracion_min, frecuencia_semanal, ...campos };
+      datos.respuestas.lavado_ropa.id_tipo_lavadora = id(cat.lavadoras, 'Euromaid ETTW800');
+      const { status, body } = await calcular(datos);
+      expect(status).toBe(200);
+      const { minimo, medio, maximo } = body.periodos.semana.porActividad.riego;
+      [minimo, medio, maximo].forEach((v, i) => expect(v).toBeCloseTo(semanal[i]));
+      expect(body.periodos.semana.porActividad.lavado_ropa.medio).toBeCloseTo(444);
+      expect(body.referenciasServicio.every((r) => r.esquema === 'OMS_2020')).toBe(true);
+      expect(body.umbrales).toEqual({ bajoMax: 50, moderadoMax: 100 });
+    }
+  });
+  test('usa kg de carga, mediciones y caudal total sin duplicar emisores', async () => {
+    const datos = cuerpo();
+    datos.respuestas.lavado_ropa = { id_tipo_lavadora: id(cat.lavadoras, 'Semiautomáticas de impulsor'), cargas_semana: 1, kg_por_ciclo: 4 };
+    datos.respuestas.riego = { id_metodo_riego: id(cat.riego, 'Aspersión con caudal total'), duracion_min: 10,
+      frecuencia_semanal: 2, caudal_min_usuario: 9, caudal_max_usuario: 15 };
+    const r = await calcular(datos);
+    expect(r.status).toBe(200);
+    const ropa = r.body.periodos.semana.porActividad.lavado_ropa;
+    expect(ropa.minimo).toBeCloseTo(40.92);
+    expect(ropa.medio).toBeCloseTo(64.26);
+    expect(ropa.maximo).toBeCloseTo(87.6);
+    const riego = r.body.periodos.semana.porActividad.riego;
+    expect(riego.minimo).toBeCloseTo(180);
+    expect(riego.medio).toBeCloseTo(240);
+    expect(riego.maximo).toBeCloseTo(300);
+    datos.respuestas.riego.cantidad_dispositivos = 2;
+    expect((await calcular(datos)).status).toBe(400);
+    delete datos.respuestas.riego.cantidad_dispositivos;
+    datos.respuestas.riego.caudal_max_usuario = 1;
+    expect((await calcular(datos)).status).toBe(400);
+    datos.respuestas.lavado_ropa = { id_tipo_lavadora: cat.lavadoras.find((o) => o.medicion).id, cargas_semana: 2 };
+    expect((await calcular(datos)).status).toBe(400);
+  });
+  test('persiste y edita los grupos mixtos y volúmenes medidos con el mismo ID', async () => {
+    const datos = cuerpo();
+    datos.respuestas.riego = { id_metodo_riego: id(cat.riego, 'Goteo con emisores de caudales distintos'),
+      duracion_min: 30, frecuencia_semanal: 2, grupos_emisores: [{ cantidad: 4, caudal_l_h: 2 }, { cantidad: 5, caudal_l_h: 8 }] };
+    datos.respuestas.lavado_ropa = { id_tipo_lavadora: cat.lavadoras.find((o) => o.medicion).id, cargas_semana: 4, litros_ciclo_usuario: 70 };
+    const alta = await request(app).post('/api/estimaciones').set('Cookie', cookie).send(datos);
+    expect(alta.status).toBe(201);
+    expect(alta.body.resultado.periodos.semana.porActividad.riego.medio).toBeCloseTo(48);
+    const ruta = '/api/estimaciones/' + alta.body.id_estimacion;
+    const detalle = await request(app).get(ruta).set('Cookie', cookie);
+    expect(detalle.body.respuestas.riego.grupos_emisores).toEqual(datos.respuestas.riego.grupos_emisores);
+    expect(detalle.body.respuestas.lavado_ropa.litros_ciclo_usuario).toBe(70);
+    datos.respuestas.riego.grupos_emisores[0].cantidad = 1.5;
+    expect((await calcular(datos)).status).toBe(400);
+    datos.respuestas.riego.grupos_emisores[0].cantidad = 2;
+    const editada = await request(app).put(ruta).set('Cookie', cookie).send(datos);
+    expect(editada.status).toBe(200);
+    expect(editada.body.id_estimacion).toBe(alta.body.id_estimacion);
+    expect(editada.body.resultado.periodos.semana.porActividad.riego.medio).toBeCloseTo(44);
   });
 });

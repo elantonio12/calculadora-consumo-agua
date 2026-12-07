@@ -2,7 +2,7 @@
 
 Proyecto de **Ingeniería de Software** (ESCOM, IPN) — Equipo 4, grupo 6CV1.
 
-Página web que estima el consumo doméstico de agua (litros por día, semana y mes) a partir de un cuestionario breve. Cubre cinco actividades: duchas, lavado de ropa, lavado de trastes, descargas de sanitario y riego de jardín o plantas. Incluye comparación con valores de referencia, recomendaciones personalizadas con ahorro estimado, registro de usuarios e historial de estimaciones.
+Página web que estima el consumo doméstico de agua (litros por día, semana y mes) a partir de un cuestionario breve. Cubre cinco actividades: duchas, lavado de ropa, lavado de trastes, descargas de sanitario y riego de jardín o plantas. Incluye referencias de acceso al agua de la OMS 2020, una clasificación orientativa de Hyrax, recomendaciones y simuladores. Con una cuenta puedes guardar estimaciones, reutilizar la última configuración y comparar el avance por actividad con una meta personal.
 
 ## Stack
 
@@ -26,7 +26,7 @@ Página web que estima el consumo doméstico de agua (litros por día, semana y 
 
 ## Migraciones y verificación local
 
-Para una base nueva, aplica en orden `schema.sql`, `seed_catalogos.sql`, `seed_recomendaciones.sql`, `migracion_recomendaciones_v2.sql` y `migracion_motor_v3.sql` desde `server/db`. Si la base ya tiene la migración de recomendaciones v2, aplica solo `migracion_motor_v3.sql`. Los resultados anteriores conservan sus totales. El desglose y los rangos se generan al guardar una nueva estimación o recalcular y guardar una anterior.
+Para una base nueva, aplica en orden `schema.sql`, `seed_catalogos.sql`, `seed_recomendaciones.sql`, `migracion_recomendaciones_v2.sql`, `migracion_motor_v3.sql` y `migracion_coeficientes_v4.sql` desde `server/db`. El esquema nuevo ya incluye la columna de metas. En bases existentes aplica únicamente las migraciones pendientes en el orden del [manual técnico](docs/MANUAL_TECNICO.md). Las series históricas usan los resultados almacenados, incluidos los huecos cuando no hay desglose.
 
 `POST /api/calcular` recibe `num_personas`, `respuestas` y un criterio opcional (`minimo`, `medio` o `maximo`). El guardado y la edición usan el mismo cuerpo y calculan el resultado en el servidor. El cliente envía un UUID en `clave_guardado` al crear una estimación para que un reintento devuelva el mismo registro. Para editar usa `PUT /api/estimaciones/:id`.
 
@@ -66,3 +66,5 @@ Scrum con sprints cortos. Prioridad alta: RF-01 a RF-06, RF-10 y RF-12. Priorida
 - [Matriz de pruebas](docs/MATRIZ_PRUEBAS.md)
 - [Planeación](docs/PLANEACION.md)
 - [Requerimientos del Segundo Milestone](docs/Hyrax_Milestone2_Requerimientos.txt)
+
+- [Investigación de coeficientes y OMS 2020](docs/Hyrax_Investigacion_Coeficientes_OMS2020.md)
